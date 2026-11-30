@@ -68,6 +68,8 @@ Shutdown is idempotent and awaits exporters for at most four seconds (transport 
 
 `pi-otel/adapter` exports `OTelTelemetryAdapter`, a `@earendil-works/pi-telemetry` adapter. Pass it your own OTel tracer and, optionally, a meter. It registers no global providers and captures no content.
 
+`pi-otel/host` exports `startHostTelemetry({ name, version })` for other Pi hosts such as [Ultimate](https://github.com/HazAT/ultimate). It reads the same configuration as the extension and returns a `context` to pass to Pi Durable's `Harness.open`, so the host's own Pi Durable and Pi AI spans and metrics are exported under its own `service.name`. Content is never captured. It returns `undefined` when no endpoint is configured.
+
 ## Development
 
 ```sh
