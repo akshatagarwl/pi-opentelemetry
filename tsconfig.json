@@ -1,1 +1,1 @@
-{"compilerOptions":{"target":"ES2024","module":"NodeNext","moduleResolution":"NodeNext","allowImportingTsExtensions":true,"strict":true,"skipLibCheck":true},"include":["src/**/*.ts","test/**/*.ts"]}
+{"compilerOptions":{"target":"ES2024","module":"NodeNext","moduleResolution":"NodeNext","allowImportingTsExtensions":true,"strict":true,"erasableSyntaxOnly":true,"skipLibCheck":true},"include":["src/**/*.ts","test/**/*.ts"]}

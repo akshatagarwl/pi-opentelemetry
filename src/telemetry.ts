@@ -41,7 +41,9 @@ export class Telemetry {
   private tokenCounter;
   private costCounter;
   private closing?: Promise<void>;
-  constructor(readonly cfg: Config) {
+  readonly cfg: Config;
+  constructor(cfg: Config) {
+    this.cfg = cfg;
     const resource = resourceFromAttributes({
       "service.name": cfg.serviceName ?? "pi",
       "service.instance.id": randomUUID(),

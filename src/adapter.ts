@@ -35,10 +35,9 @@ export class OTelTelemetryAdapter implements TelemetryContext {
   private identities = new WeakMap<TelemetryContext, SpanContext>();
   readonly propagation: TelemetryPropagation;
   readonly metrics?: TelemetryMetrics;
-  constructor(
-    private tracer: Tracer,
-    meter?: Meter,
-  ) {
+  private tracer: Tracer;
+  constructor(tracer: Tracer, meter?: Meter) {
+    this.tracer = tracer;
     const propagator = new W3CTraceContextPropagator();
     this.propagation = {
       inject: (context) => {
