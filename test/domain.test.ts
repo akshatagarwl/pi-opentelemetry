@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   CACHE_TTL_MS,
+  cacheTtlMs,
   cacheMissReason,
   requestFingerprint,
   completionOutcome,
@@ -226,6 +227,8 @@ describe("prompt-cache miss reasons", () => {
     const after = request([user("a"), user("b", true)]);
     expect(cacheMissReason(before, after, quiet)).toBe("unknown");
     expect(cacheMissReason(before, after, { ...quiet, idleMs: CACHE_TTL_MS + 1 })).toBe("idle");
+    const long = { ...quiet, idleMs: CACHE_TTL_MS + 1, ttlMs: cacheTtlMs("long") };
+    expect(cacheMissReason(before, after, long)).toBe("unknown");
   });
   test("names the first thing that broke the cached prefix", () => {
     const before = { fingerprint: request([user("a")]) };

@@ -1,6 +1,7 @@
 import {
   assistantContent,
   cacheMissReason,
+  cacheTtlMs,
   requestFingerprint,
   type RequestFingerprint,
   modelCallAttributes,
@@ -146,6 +147,7 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
             "pi.cache.miss.reason": cacheMissReason(cached, pending?.fingerprint, {
               idleMs,
               compacted: compactedSinceCached,
+              ttlMs: cacheTtlMs(process.env.PI_CACHE_RETENTION),
             }),
           }
         : {}),

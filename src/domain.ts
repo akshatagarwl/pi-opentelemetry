@@ -181,6 +181,9 @@ export function requestFingerprint(payload: unknown): RequestFingerprint | undef
 
 /** Anthropic's default prompt-cache lifetime. */
 export const CACHE_TTL_MS = 5 * 60_000;
+/** Pi's `PI_CACHE_RETENTION=long` asks for Anthropic's 1-hour cache. */
+export const cacheTtlMs = (retention?: string) =>
+  retention === "long" ? 60 * 60_000 : CACHE_TTL_MS;
 export type CacheMissReason =
   | "first_call"
   | "model_changed"
@@ -193,13 +196,14 @@ export type CacheMissReason =
 
 /**
  * Why a request missed the cache, judged against the previous successful request
- * of the same session (undefined: there was none). A cached prefix survives only if model, system prompt,
- * tools and every earlier message are unchanged and the cache has not expired.
+ * of the same session (undefined: there was none). A cached prefix survives only
+ * if model, system prompt, tools and every earlier message are unchanged and the
+ * cache (lifetime `ttlMs`, default 5 minutes) has not expired.
  */
 export function cacheMissReason(
   previous: { fingerprint?: RequestFingerprint } | undefined,
   current: RequestFingerprint | undefined,
-  since: { idleMs?: number; compacted: boolean },
+  since: { idleMs?: number; compacted: boolean; ttlMs?: number },
 ): CacheMissReason {
   if (!previous) return "first_call";
   const before = previous.fingerprint;
@@ -209,7 +213,7 @@ export function cacheMissReason(
 function changed(
   previous: RequestFingerprint,
   current: RequestFingerprint,
-  since: { idleMs?: number; compacted: boolean },
+  since: { idleMs?: number; compacted: boolean; ttlMs?: number },
 ): CacheMissReason {
   if (previous.model !== current.model) return "model_changed";
   if (previous.system !== current.system) return "system_changed";
@@ -219,7 +223,7 @@ function changed(
     current.messages.length >= previous.messages.length &&
     previous.messages.every((hash, i) => current.messages[i] === hash);
   if (!prefix) return "history_changed";
-  if ((since.idleMs ?? 0) > CACHE_TTL_MS) return "idle";
+  if ((since.idleMs ?? 0) > (since.ttlMs ?? CACHE_TTL_MS)) return "idle";
   return "unknown";
 }
 
