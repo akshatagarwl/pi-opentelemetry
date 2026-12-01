@@ -140,6 +140,15 @@ test("Pi loader lifecycle: retries, parallel/nested/failing tools, cancellation 
     );
     const failedTool = spans.find((s: any) => s.name === "pi.tool" && attr(s, "process.exit.code"));
     assert.equal(Number(attr(failedTool, "process.exit.code").intValue), 2);
+    const okTool = spans.find(
+      (s: any) => s.name === "pi.tool" && attr(s, "process.exit.code")?.intValue === 0,
+    );
+    const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+    assert.equal(Number(attr(okTool, "pi.tool.input.bytes").intValue), bytes({ command: "a" }));
+    assert.equal(
+      Number(attr(okTool, "pi.tool.output.bytes").intValue),
+      bytes([{ type: "text", text: "ok-output" }]),
+    );
     assert.equal(Number(attr(failedModel, "gen_ai.usage.input_tokens").intValue), 1000);
     assert.equal(attr(failedModel, "pi.cost.usd").doubleValue, 0.2);
     assert.equal(attr(failedModel, "pi.cost.source").stringValue, "estimated");

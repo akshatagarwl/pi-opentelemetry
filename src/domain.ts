@@ -48,6 +48,14 @@ export function toolOutputContent(result: unknown) {
   const content = (result as { content?: unknown } | null)?.content;
   return Array.isArray(content) ? content : result;
 }
+/**
+ * Sizes the model pays for, recorded even when content export is off: they show
+ * which tools fill the context window without exporting what they said.
+ */
+export function toolSizeAttributes(kind: "input" | "output", value: unknown) {
+  const content = serializeContent(true, value);
+  return content.kind === "content" ? { [`pi.tool.${kind}.bytes`]: content.bytes } : {};
+}
 /** Thinking signatures are opaque provider ciphertext: useless to readers, costly to store. */
 export function assistantContent(content: unknown) {
   if (!Array.isArray(content)) return content;

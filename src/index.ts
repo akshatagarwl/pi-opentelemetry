@@ -11,6 +11,7 @@ import {
   toolCompletionAttributes,
   toolResultAttributes,
   toolOutputContent,
+  toolSizeAttributes,
   usageAttributes,
 } from "./domain.ts";
 import { VERSION, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -148,6 +149,7 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
       toolAttributes(event.toolName),
     );
     tools.set(event.toolCallId, span);
+    span.setAttributes(toolSizeAttributes("input", event.args));
     telemetry.content(span, session, "tool.preflight.input", event.args);
     const texts = handoffTexts(event.toolName, event.args);
     const carrier = texts.length ? telemetry.carrier(span) : undefined;
@@ -165,11 +167,13 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
         parent ?? ensureInteraction(),
         toolAttributes(event.toolName),
       );
-    telemetry.content(span, session, "tool.output", toolOutputContent(event.result));
+    const output = toolOutputContent(event.result);
+    telemetry.content(span, session, "tool.output", output);
     const outcome = completionOutcome(ctx.signal?.aborted === true, event.isError);
     span.setAttributes({
       ...toolCompletionAttributes(outcome, event.durationMs),
       ...toolResultAttributes(event.result),
+      ...toolSizeAttributes("output", output),
     });
     span.finish(outcome);
     tools.delete(event.toolCallId);
