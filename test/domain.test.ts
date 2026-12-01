@@ -1,5 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
+  CACHE_TTL_MS,
+  cacheMissReason,
+  requestFingerprint,
   completionOutcome,
   assistantContent,
   modelCallAttributes,
@@ -205,5 +208,52 @@ describe("pure configuration snapshots", () => {
       { PI_OTEL_ENDPOINT: "file:///tmp" },
     ])
       expect(() => resolveConfig(env)).toThrow();
+  });
+});
+
+describe("prompt-cache miss reasons", () => {
+  const system = [{ type: "text", text: "rules", cache_control: { type: "ephemeral" } }];
+  const user = (text: string, marked = false) => ({
+    role: "user",
+    content: [{ type: "text", text, ...(marked ? { cache_control: { type: "ephemeral" } } : {}) }],
+  });
+  const request = (messages: unknown[], extra: Record<string, unknown> = {}) =>
+    requestFingerprint({ model: "m", system, tools: [{ name: "bash" }], messages, ...extra });
+  const quiet = { compacted: false, idleMs: 1000 };
+
+  test("moving cache breakpoints is not a change; appending is a prefix", () => {
+    const before = { fingerprint: request([user("a", true)]) };
+    const after = request([user("a"), user("b", true)]);
+    expect(cacheMissReason(before, after, quiet)).toBe("unknown");
+    expect(cacheMissReason(before, after, { ...quiet, idleMs: CACHE_TTL_MS + 1 })).toBe("idle");
+  });
+  test("names the first thing that broke the cached prefix", () => {
+    const before = { fingerprint: request([user("a")]) };
+    expect(cacheMissReason(undefined, before.fingerprint, quiet)).toBe("first_call");
+    expect(cacheMissReason({}, before.fingerprint, quiet)).toBe("unknown");
+    expect(cacheMissReason(before, request([user("a")], { model: "n" }), quiet)).toBe(
+      "model_changed",
+    );
+    expect(cacheMissReason(before, request([user("a")], { system: "other" }), quiet)).toBe(
+      "system_changed",
+    );
+    expect(cacheMissReason(before, request([user("a")], { tools: [] }), quiet)).toBe(
+      "tools_changed",
+    );
+    expect(cacheMissReason(before, request([user("x"), user("b")]), quiet)).toBe("history_changed");
+    expect(cacheMissReason(before, request([user("s")]), { ...quiet, compacted: true })).toBe(
+      "compacted",
+    );
+  });
+  test("OpenAI system/developer messages count as the system prompt", () => {
+    const chat = (rules: string) =>
+      requestFingerprint({
+        model: "m",
+        messages: [{ role: "developer", content: rules }, user("a")],
+      });
+    expect(cacheMissReason({ fingerprint: chat("one") }, chat("two"), quiet)).toBe(
+      "system_changed",
+    );
+    expect(requestFingerprint({ model: "m" })).toBeUndefined();
   });
 });

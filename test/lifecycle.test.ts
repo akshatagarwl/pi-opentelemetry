@@ -124,6 +124,12 @@ test("Pi loader lifecycle: retries, parallel/nested/failing tools, cancellation 
         usage: { input: 900, output: 70, cost: { total: 0.03 } },
       },
     });
+    const payload = { model: "test", system: "rules", tools: [], messages: [{ role: "user" }] };
+    await emit("before_provider_request", { payload });
+    await emit("message_start", { message: { role: "assistant" } });
+    const miss: any = assistant("stop");
+    miss.message.usage = { ...miss.message.usage, cacheRead: 0, cacheWrite: 900 };
+    await emit("message_end", miss);
     await emit("agent_settled", { aborted: false });
     await emit("before_agent_start", { messageType: "user", prompt: "cancel" });
     await emit("tool_execution_start", {
@@ -151,6 +157,10 @@ test("Pi loader lifecycle: retries, parallel/nested/failing tools, cancellation 
     assert.equal(Number(attr(compacted, "pi.compaction.tokens_before").intValue), 180000);
     assert.equal(attr(compacted, "pi.cost.usd").doubleValue, 0.03);
     assert.equal(attr(compacted, "pi.outcome").stringValue, "ok");
+    const missed = spans.find((s: any) => attr(s, "pi.cache.miss")?.boolValue === true);
+    // The calls before it were never fingerprinted, so the cause cannot be named.
+    assert.equal(attr(missed, "pi.cache.miss.reason").stringValue, "unknown");
+    assert.ok(attr(missed, "pi.cache.idle_ms"));
     for (const span of spans.filter((s: any) => s.name !== "pi.interaction"))
       assert.ok(spans.some((s: any) => s.spanId === span.parentSpanId));
     const errors = spans.filter((s: any) => s.status?.code === 2);

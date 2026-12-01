@@ -1,4 +1,6 @@
 /** Deterministic decisions over Pi event data; no SDK handles or runtime ownership. */
+import { createHash } from "node:crypto";
+
 export type Outcome = "ok" | "error" | "cancelled" | "interrupted";
 
 export function modelOutcome(stopReason: string): Outcome {
@@ -145,6 +147,80 @@ export function modelCallAttributes(usage: Usage | null | undefined, thinkingLev
   if (read !== undefined && write !== undefined) attrs["pi.cache.miss"] = read === 0 && write > 0;
   if (thinkingLevel) attrs["pi.thinking.level"] = thinkingLevel;
   return attrs;
+}
+
+/** What a provider request looked like, as digests: enough to say why its prompt cache missed. */
+export interface RequestFingerprint {
+  model: string;
+  system: string;
+  tools: string;
+  messages: string[];
+}
+/** Cache breakpoints move every turn; they are markers, not prompt content. */
+const digest = (value: unknown) =>
+  createHash("sha256")
+    .update(JSON.stringify(value ?? null, (key, v) => (key === "cache_control" ? undefined : v)))
+    .digest("base64url")
+    .slice(0, 22);
+const isSystem = (message: unknown) =>
+  ["system", "developer"].includes((message as { role?: unknown } | null)?.role as string);
+
+/** Reads Anthropic, OpenAI chat/responses and Gemini payload shapes; undefined for anything else. */
+export function requestFingerprint(payload: unknown): RequestFingerprint | undefined {
+  if (!payload || typeof payload !== "object") return undefined;
+  const p = payload as Record<string, unknown>;
+  const all = p.messages ?? p.input ?? p.contents;
+  if (!Array.isArray(all)) return undefined;
+  return {
+    model: String(p.model ?? ""),
+    system: digest([p.system ?? p.instructions ?? p.systemInstruction, all.filter(isSystem)]),
+    tools: digest(p.tools),
+    messages: all.filter((m) => !isSystem(m)).map(digest),
+  };
+}
+
+/** Anthropic's default prompt-cache lifetime. */
+export const CACHE_TTL_MS = 5 * 60_000;
+export type CacheMissReason =
+  | "first_call"
+  | "model_changed"
+  | "system_changed"
+  | "tools_changed"
+  | "compacted"
+  | "history_changed"
+  | "idle"
+  | "unknown";
+
+/**
+ * Why a request missed the cache, judged against the previous successful request
+ * of the same session (undefined: there was none). A cached prefix survives only if model, system prompt,
+ * tools and every earlier message are unchanged and the cache has not expired.
+ */
+export function cacheMissReason(
+  previous: { fingerprint?: RequestFingerprint } | undefined,
+  current: RequestFingerprint | undefined,
+  since: { idleMs?: number; compacted: boolean },
+): CacheMissReason {
+  if (!previous) return "first_call";
+  const before = previous.fingerprint;
+  if (!before || !current) return "unknown";
+  return changed(before, current, since);
+}
+function changed(
+  previous: RequestFingerprint,
+  current: RequestFingerprint,
+  since: { idleMs?: number; compacted: boolean },
+): CacheMissReason {
+  if (previous.model !== current.model) return "model_changed";
+  if (previous.system !== current.system) return "system_changed";
+  if (previous.tools !== current.tools) return "tools_changed";
+  if (since.compacted) return "compacted";
+  const prefix =
+    current.messages.length >= previous.messages.length &&
+    previous.messages.every((hash, i) => current.messages[i] === hash);
+  if (!prefix) return "history_changed";
+  if ((since.idleMs ?? 0) > CACHE_TTL_MS) return "idle";
+  return "unknown";
 }
 
 export type ExportHealth =

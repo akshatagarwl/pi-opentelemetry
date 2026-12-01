@@ -1,5 +1,8 @@
 import {
   assistantContent,
+  cacheMissReason,
+  requestFingerprint,
+  type RequestFingerprint,
   modelCallAttributes,
   modelError,
   modelOutcome,
@@ -31,6 +34,10 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
   let model: Span | undefined;
   let lastModel: Span | undefined;
   let compaction: Span | undefined;
+  // Prompt-cache bookkeeping: the request in flight and the last one that succeeded.
+  let pending: { fingerprint?: RequestFingerprint; at: number } | undefined;
+  let cached: { fingerprint?: RequestFingerprint; endedAt: number } | undefined;
+  let compactedSinceCached = false;
   let failed = false;
   let diagnostic = "disabled: configure an endpoint";
   const tools = new Map<string, Span>();
@@ -60,6 +67,8 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
     const ownGeneration = ++generation;
     session = ctx.sessionManager.getSessionId();
     cleanup("interrupted");
+    pending = cached = undefined;
+    compactedSinceCached = false;
     const previous = runtime;
     runtime = undefined;
     telemetry = undefined;
@@ -111,6 +120,10 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
     if (span && event.messageType === "user")
       telemetry?.content(span, session, "prompt", event.prompt);
   });
+  pi.on("before_provider_request", (event, ctx) => {
+    if (ctx.sessionManager.getSessionId() !== session || !telemetry) return;
+    pending = { fingerprint: requestFingerprint(event.payload), at: Date.now() };
+  });
   pi.on("message_start", (event, ctx) => {
     if (ctx.sessionManager.getSessionId() !== session) return;
     if (event.message.role !== "assistant" || !telemetry) return;
@@ -121,10 +134,21 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
     if (ctx.sessionManager.getSessionId() !== session) return;
     const message = event.message;
     if (message.role !== "assistant" || !model) return;
+    const call = modelCallAttributes(message.usage, thinkingLevel());
+    const idleMs = cached && pending ? Math.max(0, pending.at - cached.endedAt) : undefined;
     model.setAttributes({
       ...responseAttributes(message.provider, message.model, message.stopReason),
       ...usageAttributes(message.usage),
-      ...modelCallAttributes(message.usage, thinkingLevel()),
+      ...call,
+      ...(idleMs !== undefined ? { "pi.cache.idle_ms": idleMs } : {}),
+      ...(call["pi.cache.miss"] === true
+        ? {
+            "pi.cache.miss.reason": cacheMissReason(cached, pending?.fingerprint, {
+              idleMs,
+              compacted: compactedSinceCached,
+            }),
+          }
+        : {}),
     });
     telemetry?.content(model, session, "assistant", assistantContent(message.content));
     telemetry?.usage(message.usage, {
@@ -133,6 +157,11 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
     });
     const outcome = modelOutcome(message.stopReason);
     failed = outcome === "error";
+    if (outcome === "ok") {
+      cached = { fingerprint: pending?.fingerprint, endedAt: Date.now() };
+      compactedSinceCached = false;
+    }
+    pending = undefined;
     // Provider error text can echo request content, so it follows the content opt-in.
     const error = telemetry?.cfg.content
       ? modelError(message.stopReason, message.errorMessage)
@@ -200,6 +229,7 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
       ...modelCallAttributes(usage),
     });
     telemetry?.usage(usage, { "pi.operation": "compaction" });
+    compactedSinceCached = true;
     compaction.finish("ok");
     compaction = undefined;
   });
