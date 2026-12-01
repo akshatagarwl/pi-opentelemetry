@@ -30,6 +30,7 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
   let interaction: Span | undefined;
   let model: Span | undefined;
   let lastModel: Span | undefined;
+  let compaction: Span | undefined;
   let failed = false;
   let diagnostic = "disabled: configure an endpoint";
   const tools = new Map<string, Span>();
@@ -49,7 +50,9 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
     for (const span of tools.values()) span.finish(outcome);
     tools.clear();
     model?.finish(outcome);
+    compaction?.finish(outcome);
     interaction?.finish(outcome);
+    compaction = undefined;
     model = interaction = lastModel = undefined;
     failed = false;
   };
@@ -177,6 +180,37 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
     });
     span.finish(outcome);
     tools.delete(event.toolCallId);
+  });
+  // Compaction is a model call Pi makes outside the turn's message events.
+  pi.on("session_before_compact", (event, ctx) => {
+    if (ctx.sessionManager.getSessionId() !== session || !telemetry) return;
+    compaction?.finish("interrupted");
+    compaction = telemetry.span("pi.compaction", session, interaction, {
+      "pi.compaction.reason": event.reason,
+      "pi.compaction.will_retry": event.willRetry,
+      "pi.compaction.tokens_before": event.preparation.tokensBefore,
+    });
+  });
+  pi.on("session_compact", (event, ctx) => {
+    if (ctx.sessionManager.getSessionId() !== session || !compaction) return;
+    const usage = event.compactionEntry.usage;
+    compaction.setAttributes({
+      "pi.compaction.from_extension": event.fromExtension,
+      ...usageAttributes(usage),
+      ...modelCallAttributes(usage),
+    });
+    telemetry?.usage(usage, { "pi.operation": "compaction" });
+    compaction.finish("ok");
+    compaction = undefined;
+  });
+  pi.on("session_compact_failed", (event, ctx) => {
+    if (ctx.sessionManager.getSessionId() !== session || !compaction) return;
+    const error =
+      telemetry?.cfg.content && event.errorMessage
+        ? { name: "compaction_error", message: event.errorMessage }
+        : undefined;
+    compaction.finish(event.aborted ? "cancelled" : "error", error);
+    compaction = undefined;
   });
   pi.on("agent_settled", (event, ctx) => {
     if (ctx.sessionManager.getSessionId() !== session) return;

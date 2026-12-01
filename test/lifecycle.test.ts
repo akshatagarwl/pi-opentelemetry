@@ -110,6 +110,20 @@ test("Pi loader lifecycle: retries, parallel/nested/failing tools, cancellation 
     });
     await emit("message_start", { message: { role: "assistant" } });
     await emit("message_end", assistant("stop"));
+    await emit("session_before_compact", {
+      reason: "threshold",
+      willRetry: false,
+      preparation: { tokensBefore: 180000 },
+    });
+    await emit("session_compact", {
+      reason: "threshold",
+      willRetry: false,
+      fromExtension: false,
+      compactionEntry: {
+        tokensBefore: 180000,
+        usage: { input: 900, output: 70, cost: { total: 0.03 } },
+      },
+    });
     await emit("agent_settled", { aborted: false });
     await emit("before_agent_start", { messageType: "user", prompt: "cancel" });
     await emit("tool_execution_start", {
@@ -131,6 +145,12 @@ test("Pi loader lifecycle: retries, parallel/nested/failing tools, cancellation 
     assert.equal(attr(interactions[0], "pi.outcome").stringValue, "ok");
     assert.equal(attr(interactions[1], "pi.outcome").stringValue, "cancelled");
     assert.equal(spans.filter((s: any) => s.name === "pi.tool").length, 5);
+    const compacted = spans.find((s: any) => s.name === "pi.compaction");
+    assert.equal(compacted.parentSpanId, interactions[0].spanId);
+    assert.equal(attr(compacted, "pi.compaction.reason").stringValue, "threshold");
+    assert.equal(Number(attr(compacted, "pi.compaction.tokens_before").intValue), 180000);
+    assert.equal(attr(compacted, "pi.cost.usd").doubleValue, 0.03);
+    assert.equal(attr(compacted, "pi.outcome").stringValue, "ok");
     for (const span of spans.filter((s: any) => s.name !== "pi.interaction"))
       assert.ok(spans.some((s: any) => s.spanId === span.parentSpanId));
     const errors = spans.filter((s: any) => s.status?.code === 2);
