@@ -12,7 +12,13 @@ import {
   PeriodicExportingMetricReader,
   AggregationTemporality,
 } from "@opentelemetry/sdk-metrics";
-import { resourceFromAttributes } from "@opentelemetry/resources";
+import {
+  detectResources,
+  hostDetector,
+  osDetector,
+  resourceAttributesEnvDetector,
+  resourceFromAttributes,
+} from "@opentelemetry/resources";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
@@ -44,11 +50,16 @@ export class Telemetry {
   readonly cfg: Config;
   constructor(cfg: Config) {
     this.cfg = cfg;
-    const resource = resourceFromAttributes({
-      "service.name": cfg.serviceName ?? "pi",
-      "service.instance.id": randomUUID(),
-      ...(cfg.serviceVersion ? { "service.version": cfg.serviceVersion } : {}),
-    });
+    // host.name/os.type tell machines apart; OTEL_RESOURCE_ATTRIBUTES adds the user's own.
+    const resource = detectResources({
+      detectors: [hostDetector, osDetector, resourceAttributesEnvDetector],
+    }).merge(
+      resourceFromAttributes({
+        "service.name": cfg.serviceName ?? "pi",
+        "service.instance.id": randomUUID(),
+        ...(cfg.serviceVersion ? { "service.version": cfg.serviceVersion } : {}),
+      }),
+    );
     const options = (signal: string) => ({
       url: `${cfg.endpoint!.replace(/\/$/, "")}/v1/${signal}`,
       headers: cfg.headers,
