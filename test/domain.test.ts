@@ -11,6 +11,7 @@ import {
   modelOutcome,
   requestAttributes,
   responseAttributes,
+  skillReadAttributes,
   toolAttributes,
   toolCompletionAttributes,
   toolResultAttributes,
@@ -61,6 +62,12 @@ describe("pure event decisions (no providers or I/O)", () => {
     ]);
     expect(thinking.thinkingSignature).toBe("cipher");
     expect(toolAttributes("read")).toEqual({ "gen_ai.tool.name": "read" });
+    expect(skillReadAttributes("read", { path: "/s/tldraw/SKILL.md" })).toEqual({
+      "pi.skill.name": "tldraw",
+    });
+    expect(skillReadAttributes("read", { path: "/s/tldraw/README.md" })).toEqual({});
+    expect(skillReadAttributes("bash", { path: "/s/tldraw/SKILL.md" })).toEqual({});
+    expect(skillReadAttributes("read", null)).toEqual({});
     expect(toolCompletionAttributes("cancelled")["error.type"]).toBeUndefined();
     expect(toolCompletionAttributes("error", 0)).toEqual({
       "pi.tool.executed": true,

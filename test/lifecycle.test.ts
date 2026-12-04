@@ -72,7 +72,7 @@ test("Pi loader lifecycle: retries, parallel/nested/failing tools, cancellation 
       toolCallId: "a/1",
       parentToolCallId: "a",
       toolName: "read",
-      args: { path: "synthetic" },
+      args: { path: "/skills/tldraw/SKILL.md" },
     });
     await emit("tool_execution_end", {
       toolCallId: "b",
@@ -131,7 +131,11 @@ test("Pi loader lifecycle: retries, parallel/nested/failing tools, cancellation 
     miss.message.usage = { ...miss.message.usage, cacheRead: 0, cacheWrite: 900 };
     await emit("message_end", miss);
     await emit("agent_settled", { aborted: false });
-    await emit("before_agent_start", { messageType: "user", prompt: "cancel" });
+    await emit("before_agent_start", {
+      messageType: "user",
+      prompt:
+        '<skill name="gridlines" location="/skills/gridlines/SKILL.md">\nbody\n</skill>\n\ncancel',
+    });
     await emit("tool_execution_start", {
       toolCallId: "pending",
       toolName: "bash",
@@ -150,6 +154,10 @@ test("Pi loader lifecycle: retries, parallel/nested/failing tools, cancellation 
     assert.equal(interactions.length, 2);
     assert.equal(attr(interactions[0], "pi.outcome").stringValue, "ok");
     assert.equal(attr(interactions[1], "pi.outcome").stringValue, "cancelled");
+    assert.equal(attr(interactions[0], "pi.skill.name"), undefined);
+    assert.equal(attr(interactions[1], "pi.skill.name").stringValue, "gridlines");
+    const skillRead = spans.find((s: any) => attr(s, "pi.skill.name")?.stringValue === "tldraw");
+    assert.equal(attr(skillRead, "gen_ai.tool.name").stringValue, "read");
     assert.equal(spans.filter((s: any) => s.name === "pi.tool").length, 5);
     const compacted = spans.find((s: any) => s.name === "pi.compaction");
     assert.equal(compacted.parentSpanId, interactions[0].spanId);

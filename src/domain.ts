@@ -1,5 +1,6 @@
 /** Deterministic decisions over Pi event data; no SDK handles or runtime ownership. */
 import { createHash } from "node:crypto";
+import { basename, dirname } from "node:path";
 
 export type Outcome = "ok" | "error" | "cancelled" | "interrupted";
 
@@ -31,6 +32,13 @@ export function modelError(stopReason: string, errorMessage?: string) {
 }
 export function toolAttributes(name: string) {
   return { "gen_ai.tool.name": name };
+}
+/** A model loads a Pi skill by reading `<name>/SKILL.md`; the name is not content, so it is always recorded. */
+export function skillReadAttributes(toolName: string, args: unknown) {
+  const path = (args as { path?: unknown } | null)?.path;
+  return toolName === "read" && typeof path === "string" && basename(path) === "SKILL.md"
+    ? { "pi.skill.name": basename(dirname(path)) }
+    : {};
 }
 export function toolCompletionAttributes(outcome: Outcome, durationMs?: number) {
   return {

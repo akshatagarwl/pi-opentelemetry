@@ -11,6 +11,7 @@ import {
   exportHealthMessage,
   requestAttributes,
   responseAttributes,
+  skillReadAttributes,
   toolAttributes,
   toolCompletionAttributes,
   toolResultAttributes,
@@ -18,7 +19,7 @@ import {
   toolSizeAttributes,
   usageAttributes,
 } from "./domain.ts";
-import { VERSION, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { parseSkillBlock, VERSION, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { SpanLifetime as Span } from "./lifetime.ts";
 import { config } from "./config.ts";
 import { Telemetry } from "./telemetry.ts";
@@ -118,8 +119,12 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
       );
     }
     const span = ensureInteraction();
-    if (span && event.messageType === "user")
+    if (span && event.messageType === "user") {
+      // `/skill:<name>` arrives expanded into Pi's skill block.
+      const skill = parseSkillBlock(event.prompt)?.name;
+      if (skill) span.setAttribute("pi.skill.name", skill);
       telemetry?.content(span, session, "prompt", event.prompt);
+    }
   });
   pi.on("before_provider_request", (event, ctx) => {
     if (ctx.sessionManager.getSessionId() !== session || !telemetry) return;
@@ -176,12 +181,10 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
     if (ctx.sessionManager.getSessionId() !== session) return;
     if (!telemetry || tools.has(event.toolCallId)) return;
     const parent = event.parentToolCallId ? tools.get(event.parentToolCallId) : lastModel;
-    const span = telemetry.span(
-      "pi.tool",
-      session,
-      parent ?? ensureInteraction(),
-      toolAttributes(event.toolName),
-    );
+    const span = telemetry.span("pi.tool", session, parent ?? ensureInteraction(), {
+      ...toolAttributes(event.toolName),
+      ...skillReadAttributes(event.toolName, event.args),
+    });
     tools.set(event.toolCallId, span);
     span.setAttributes(toolSizeAttributes("input", event.args));
     telemetry.content(span, session, "tool.preflight.input", event.args);
