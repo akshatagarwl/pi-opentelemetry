@@ -7,6 +7,7 @@ import {
   completionOutcome,
   assistantContent,
   modelCallAttributes,
+  providerDiagnosticAttributes,
   modelError,
   modelOutcome,
   requestAttributes,
@@ -220,6 +221,35 @@ describe("pure configuration snapshots", () => {
       { PI_OTEL_ENDPOINT: "file:///tmp" },
     ])
       expect(() => resolveConfig(env)).toThrow();
+  });
+});
+
+describe("provider cache diagnostics", () => {
+  test("keeps only known codes and counts", () => {
+    const dropped = {
+      type: "thinking_dropped",
+      path: "messages.1",
+      reason: "prefix_binding_mismatch",
+    };
+    const message = (...diagnostics: unknown[]) => ({ role: "assistant", diagnostics });
+    const transformations = [dropped, dropped, { type: "thinking_mismatch_allowed" }];
+    expect(
+      providerDiagnosticAttributes(
+        message(
+          { type: "anthropic_thread_fallback", details: { reason: "Thread said: hello" } },
+          { type: "anthropic_input_transformations", details: { transformations } },
+        ),
+      ),
+    ).toEqual({
+      "pi.provider.thread.fallback_reason": "other",
+      "pi.provider.thinking_dropped.count": 2,
+    });
+    const replay = { type: "anthropic_thread_fallback", details: { reason: "thread_not_found" } };
+    expect(providerDiagnosticAttributes(message(replay))).toEqual({
+      "pi.provider.thread.fallback_reason": "thread_not_found",
+    });
+    expect(providerDiagnosticAttributes({ role: "assistant" })).toEqual({});
+    expect(providerDiagnosticAttributes(message({ type: "strict_tools_fallback" }))).toEqual({});
   });
 });
 

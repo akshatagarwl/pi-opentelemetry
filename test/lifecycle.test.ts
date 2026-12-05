@@ -131,6 +131,27 @@ test("Pi loader lifecycle: retries, parallel/nested/failing tools, cancellation 
     await emit("before_provider_request", { payload });
     await emit("message_start", { message: { role: "assistant" } });
     const miss: any = assistant("stop");
+    miss.message.diagnostics = [
+      {
+        type: "anthropic_thread_fallback",
+        timestamp: 1,
+        error: { message: "secret request text" },
+        details: { reason: "thread_not_found" },
+      },
+      {
+        type: "anthropic_input_transformations",
+        timestamp: 2,
+        details: {
+          transformations: [
+            {
+              type: "thinking_dropped",
+              path: "messages.4.content.0",
+              reason: "prefix_binding_mismatch",
+            },
+          ],
+        },
+      },
+    ];
     miss.message.usage = { ...miss.message.usage, cacheRead: 0, cacheWrite: 900 };
     await emit("message_end", miss);
     await emit("agent_settled", { aborted: false });
@@ -171,6 +192,12 @@ test("Pi loader lifecycle: retries, parallel/nested/failing tools, cancellation 
     const missed = spans.find((s: any) => attr(s, "pi.cache.miss")?.boolValue === true);
     // The calls before it were never fingerprinted, so the cause cannot be named.
     assert.equal(attr(missed, "pi.cache.miss.reason").stringValue, "unknown");
+    assert.equal(
+      attr(missed, "pi.provider.thread.fallback_reason").stringValue,
+      "thread_not_found",
+    );
+    assert.equal(Number(attr(missed, "pi.provider.thinking_dropped.count").intValue), 1);
+    assert.doesNotMatch(JSON.stringify(missed.attributes), /secret request text|messages\.4/);
     assert.ok(attr(missed, "pi.cache.idle_ms"));
     for (const span of spans.filter((s: any) => s.name !== "pi.interaction"))
       assert.ok(spans.some((s: any) => s.spanId === span.parentSpanId));
