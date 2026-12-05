@@ -1,6 +1,7 @@
 /** Deterministic decisions over Pi event data; no SDK handles or runtime ownership. */
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
+import { Schema } from "effect";
 
 export type Outcome = "ok" | "error" | "cancelled" | "interrupted";
 
@@ -194,19 +195,13 @@ const isSystem = (message: unknown) =>
   ["system", "developer"].includes((message as { role?: unknown } | null)?.role as string);
 
 // Anthropic puts effort controls in empty system messages, not prompt text.
-function isEffortMarker(message: unknown): boolean {
-  const m = message as {
-    role?: unknown;
-    content?: unknown;
-    output_config?: { effort?: unknown };
-  } | null;
-  return (
-    m?.role === "system" &&
-    Array.isArray(m.content) &&
-    m.content.length === 0 &&
-    typeof m.output_config?.effort === "string"
-  );
-}
+const isEffortMarker = Schema.is(
+  Schema.Struct({
+    role: Schema.Literal("system"),
+    content: Schema.Tuple([]),
+    output_config: Schema.Struct({ effort: Schema.String }),
+  }),
+);
 
 /** Reads Anthropic, OpenAI chat/responses and Gemini payload shapes; undefined for anything else. */
 export function requestFingerprint(payload: unknown): RequestFingerprint | undefined {
