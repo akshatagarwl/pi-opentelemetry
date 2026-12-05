@@ -144,6 +144,17 @@ export function usageAttributes(usage: Usage | null | undefined) {
     attrs["gen_ai.usage.cache_write.input_tokens"] = tokens.cacheWrite;
   return attrs;
 }
+/**
+ * GenAI semconv token counters (`gen_ai.client.inference.usage.*`): the span usage counts,
+ * strictly positive as the conventions require. Pi does not split usage by modality.
+ */
+export function usageMetrics(usage: Usage | null | undefined) {
+  return Object.entries(usageAttributes(usage)).flatMap(([key, value]) =>
+    value > 0
+      ? [{ name: key.replace("gen_ai.usage.", "gen_ai.client.inference.usage."), value }]
+      : [],
+  );
+}
 
 /**
  * Per-call cost and cache behaviour, so a span says which call was expensive.

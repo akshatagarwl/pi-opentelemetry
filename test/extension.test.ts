@@ -72,6 +72,21 @@ test("official exporters emit correlated full content, hierarchy and cumulative 
     }
   }
   assert.equal(first[0].sum.aggregationTemporality, 2);
+  // GenAI semconv token counters; input includes cached input, unlike Pi's buckets.
+  const sum = (name: string) => first.find((m: any) => m.name === name)?.sum.dataPoints[0];
+  const tokens = (name: string) => Number(sum(`gen_ai.client.inference.usage.${name}`)?.asDouble);
+  assert.equal(tokens("input_tokens"), 1000);
+  assert.equal(tokens("output_tokens"), 80);
+  assert.equal(tokens("cache_read.input_tokens"), 600);
+  assert.equal(tokens("cache_write.input_tokens"), 100);
+  const point = sum("gen_ai.client.inference.usage.input_tokens");
+  const label = (key: string) =>
+    point.attributes.find((a: any) => a.key === key)?.value.stringValue;
+  assert.equal(label("gen_ai.operation.name"), "chat");
+  assert.equal(label("gen_ai.token.modality"), "unknown");
+  assert.equal(label("gen_ai.provider.name"), "synthetic");
+  assert.equal(sum("pi.cost")?.asDouble, 0.2);
+  assert.ok(!first.some((m: any) => m.name === "pi.tokens"));
   assert.ok(payloads["/v1/logs"]?.[0].includes(Buffer.from("x".repeat(135000))));
   assert.ok(payloads["/v1/metrics"]?.length >= 2);
   assert.ok(!payloads["/v1/metrics"][0].includes(Buffer.from("conversation")));

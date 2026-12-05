@@ -1,4 +1,10 @@
-import { serializeContent, usageMeasurements, type ExportHealth, type Usage } from "./domain.ts";
+import {
+  serializeContent,
+  usageMeasurements,
+  usageMetrics,
+  type ExportHealth,
+  type Usage,
+} from "./domain.ts";
 import { Effect } from "effect";
 import { ROOT_CONTEXT, trace } from "@opentelemetry/api";
 import { OTelTelemetryAdapter } from "./adapter.ts";
@@ -44,7 +50,10 @@ export class Telemetry {
   onExportHealth?: (health: ExportHealth) => void;
   readonly adapter: OTelTelemetryAdapter;
   private held = new Set<SpanLifetime>();
-  private tokenCounter;
+  private tokenCounters = new Map<
+    string,
+    { add(value: number, attrs: Record<string, string>): void }
+  >();
   private costCounter;
   private closing?: Promise<void>;
   readonly cfg: Config;
@@ -99,7 +108,6 @@ export class Telemetry {
     });
     const meter = this.metrics.getMeter("pi-otel");
     this.adapter = new OTelTelemetryAdapter(this.traces.getTracer("pi-otel"), meter);
-    this.tokenCounter = this.adapter.metrics!.counter("pi.tokens", { unit: "{token}" });
     this.costCounter = this.adapter.metrics!.counter("pi.cost", { unit: "USD" });
   }
   private monitor<T extends { export: (...args: any[]) => void }>(signal: string, exporter: T): T {
@@ -178,9 +186,21 @@ export class Telemetry {
     });
   }
   usage(usage: Usage | null | undefined, attrs: Record<string, string>) {
-    const { tokens, cost } = usageMeasurements(usage);
-    for (const { bucket, value } of tokens)
-      this.tokenCounter.add(value, { ...attrs, "pi.token.type": bucket });
+    const tokenAttrs = {
+      "gen_ai.operation.name": "chat",
+      "gen_ai.token.modality": "unknown",
+      ...attrs,
+    };
+    for (const { name, value } of usageMetrics(usage)) {
+      let counter = this.tokenCounters.get(name);
+      if (!counter)
+        this.tokenCounters.set(
+          name,
+          (counter = this.adapter.metrics!.counter(name, { unit: "{token}" })),
+        );
+      counter.add(value, tokenAttrs);
+    }
+    const { cost } = usageMeasurements(usage);
     if (cost) this.costCounter.add(cost.value, { ...attrs, "pi.cost.source": cost.source });
   }
   close() {

@@ -164,6 +164,8 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
     telemetry?.usage(message.usage, {
       "gen_ai.provider.name": message.provider,
       "gen_ai.request.model": message.model,
+      "gen_ai.response.model": message.model,
+      ...(modelOutcome(message.stopReason) === "error" ? { "error.type": "model_error" } : {}),
     });
     const outcome = modelOutcome(message.stopReason);
     failed = outcome === "error";
