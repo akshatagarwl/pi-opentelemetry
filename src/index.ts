@@ -12,6 +12,7 @@ import {
   requestAttributes,
   responseAttributes,
   skillReadAttributes,
+  skillsByPath,
   toolAttributes,
   toolCompletionAttributes,
   toolResultAttributes,
@@ -36,6 +37,7 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
   let model: Span | undefined;
   let lastModel: Span | undefined;
   let compaction: Span | undefined;
+  let skills = skillsByPath();
   // Prompt-cache bookkeeping: the request in flight and the last one that succeeded.
   let pending: { fingerprint?: RequestFingerprint; at: number } | undefined;
   let cached: { fingerprint?: RequestFingerprint; endedAt: number } | undefined;
@@ -108,6 +110,7 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
   });
   pi.on("before_agent_start", (event, ctx) => {
     if (ctx.sessionManager.getSessionId() !== session) return;
+    skills = skillsByPath(event.systemPromptOptions?.skills);
     if (!interaction && telemetry) {
       // A subagent's prompt carries the task its parent's spawn/tell sent; join that trace.
       const handoff = event.messageType === "user" ? claim(event.prompt, session) : undefined;
@@ -183,7 +186,7 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
     const parent = event.parentToolCallId ? tools.get(event.parentToolCallId) : lastModel;
     const span = telemetry.span("pi.tool", session, parent ?? ensureInteraction(), {
       ...toolAttributes(event.toolName),
-      ...skillReadAttributes(event.toolName, event.args),
+      ...skillReadAttributes(skills, event.toolName, event.args, ctx.cwd),
     });
     tools.set(event.toolCallId, span);
     span.setAttributes(toolSizeAttributes("input", event.args));

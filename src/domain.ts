@@ -1,6 +1,6 @@
 /** Deterministic decisions over Pi event data; no SDK handles or runtime ownership. */
 import { createHash } from "node:crypto";
-import { basename, dirname } from "node:path";
+import { resolve } from "node:path";
 
 export type Outcome = "ok" | "error" | "cancelled" | "interrupted";
 
@@ -33,12 +33,21 @@ export function modelError(stopReason: string, errorMessage?: string) {
 export function toolAttributes(name: string) {
   return { "gen_ai.tool.name": name };
 }
-/** A model loads a Pi skill by reading `<name>/SKILL.md`; the name is not content, so it is always recorded. */
-export function skillReadAttributes(toolName: string, args: unknown) {
+/** Pi's loaded skills by the file the model reads to load one. */
+export function skillsByPath(skills: readonly { name: string; filePath: string }[] = []) {
+  return new Map(skills.map((skill) => [skill.filePath, skill.name]));
+}
+/** A `read` of a loaded skill's file is that skill's use; the name is not content, so it is always recorded. */
+export function skillReadAttributes(
+  skills: ReadonlyMap<string, string>,
+  toolName: string,
+  args: unknown,
+  cwd: string,
+) {
   const path = (args as { path?: unknown } | null)?.path;
-  return toolName === "read" && typeof path === "string" && basename(path) === "SKILL.md"
-    ? { "pi.skill.name": basename(dirname(path)) }
-    : {};
+  const name =
+    toolName === "read" && typeof path === "string" ? skills.get(resolve(cwd, path)) : undefined;
+  return name ? { "pi.skill.name": name } : {};
 }
 export function toolCompletionAttributes(outcome: Outcome, durationMs?: number) {
   return {

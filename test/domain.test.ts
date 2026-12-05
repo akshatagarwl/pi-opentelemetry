@@ -12,6 +12,7 @@ import {
   requestAttributes,
   responseAttributes,
   skillReadAttributes,
+  skillsByPath,
   toolAttributes,
   toolCompletionAttributes,
   toolResultAttributes,
@@ -62,12 +63,15 @@ describe("pure event decisions (no providers or I/O)", () => {
     ]);
     expect(thinking.thinkingSignature).toBe("cipher");
     expect(toolAttributes("read")).toEqual({ "gen_ai.tool.name": "read" });
-    expect(skillReadAttributes("read", { path: "/s/tldraw/SKILL.md" })).toEqual({
-      "pi.skill.name": "tldraw",
-    });
-    expect(skillReadAttributes("read", { path: "/s/tldraw/README.md" })).toEqual({});
-    expect(skillReadAttributes("bash", { path: "/s/tldraw/SKILL.md" })).toEqual({});
-    expect(skillReadAttributes("read", null)).toEqual({});
+    const skills = skillsByPath([{ name: "draw", filePath: "/s/tldraw/SKILL.md" }]);
+    const read = (tool: string, args: unknown) => skillReadAttributes(skills, tool, args, "/s");
+    expect(read("read", { path: "/s/tldraw/SKILL.md" })).toEqual({ "pi.skill.name": "draw" });
+    expect(read("read", { path: "tldraw/SKILL.md" })).toEqual({ "pi.skill.name": "draw" });
+    // A SKILL.md Pi did not load, e.g. one being edited in a repo, is not a skill use.
+    expect(read("read", { path: "/repo/tldraw/SKILL.md" })).toEqual({});
+    expect(read("read", { path: "/s/tldraw/README.md" })).toEqual({});
+    expect(read("bash", { path: "/s/tldraw/SKILL.md" })).toEqual({});
+    expect(read("read", null)).toEqual({});
     expect(toolCompletionAttributes("cancelled")["error.type"]).toBeUndefined();
     expect(toolCompletionAttributes("error", 0)).toEqual({
       "pi.tool.executed": true,

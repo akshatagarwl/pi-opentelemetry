@@ -24,6 +24,7 @@ test("Pi loader lifecycle: retries, parallel/nested/failing tools, cancellation 
   const handlers = loaded.extensions[0].handlers;
   const ctx: any = {
     sessionManager: { getSessionId: () => "session-private" },
+    cwd: "/work",
     model: { provider: "synthetic", id: "test" },
     signal: new AbortController().signal,
   };
@@ -55,6 +56,8 @@ test("Pi loader lifecycle: retries, parallel/nested/failing tools, cancellation 
     await emit("before_agent_start", {
       messageType: "user",
       prompt: "prompt-secret",
+      // The name comes from Pi's loaded skill, not the folder.
+      systemPromptOptions: { skills: [{ name: "draw", filePath: "/skills/tldraw/SKILL.md" }] },
     });
     await emit("message_start", { message: { role: "assistant" } });
     await emit("message_end", assistant("error", "token expired"));
@@ -156,7 +159,7 @@ test("Pi loader lifecycle: retries, parallel/nested/failing tools, cancellation 
     assert.equal(attr(interactions[1], "pi.outcome").stringValue, "cancelled");
     assert.equal(attr(interactions[0], "pi.skill.name"), undefined);
     assert.equal(attr(interactions[1], "pi.skill.name").stringValue, "gridlines");
-    const skillRead = spans.find((s: any) => attr(s, "pi.skill.name")?.stringValue === "tldraw");
+    const skillRead = spans.find((s: any) => attr(s, "pi.skill.name")?.stringValue === "draw");
     assert.equal(attr(skillRead, "gen_ai.tool.name").stringValue, "read");
     assert.equal(spans.filter((s: any) => s.name === "pi.tool").length, 5);
     const compacted = spans.find((s: any) => s.name === "pi.compaction");
