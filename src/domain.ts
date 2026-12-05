@@ -193,17 +193,36 @@ const digest = (value: unknown) =>
 const isSystem = (message: unknown) =>
   ["system", "developer"].includes((message as { role?: unknown } | null)?.role as string);
 
+// Anthropic puts effort controls in empty system messages, not prompt text.
+function isEffortMarker(message: unknown): boolean {
+  const m = message as {
+    role?: unknown;
+    content?: unknown;
+    output_config?: { effort?: unknown };
+  } | null;
+  return (
+    m?.role === "system" &&
+    Array.isArray(m.content) &&
+    m.content.length === 0 &&
+    typeof m.output_config?.effort === "string"
+  );
+}
+
 /** Reads Anthropic, OpenAI chat/responses and Gemini payload shapes; undefined for anything else. */
 export function requestFingerprint(payload: unknown): RequestFingerprint | undefined {
   if (!payload || typeof payload !== "object") return undefined;
   const p = payload as Record<string, unknown>;
   const all = p.messages ?? p.input ?? p.contents;
   if (!Array.isArray(all)) return undefined;
+  const messages = all.filter((m) => !isEffortMarker(m));
+  const firstTurn = messages.findIndex((m) => !isSystem(m));
+  const leadingCount = firstTurn === -1 ? messages.length : firstTurn;
+  const instructions = p.system ?? p.instructions ?? p.systemInstruction;
   return {
     model: String(p.model ?? ""),
-    system: digest([p.system ?? p.instructions ?? p.systemInstruction, all.filter(isSystem)]),
+    system: digest([instructions, messages.slice(0, leadingCount)]),
     tools: digest(p.tools),
-    messages: all.filter((m) => !isSystem(m)).map(digest),
+    messages: messages.slice(leadingCount).map(digest),
   };
 }
 

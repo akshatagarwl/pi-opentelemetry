@@ -259,6 +259,21 @@ describe("prompt-cache miss reasons", () => {
       "compacted",
     );
   });
+  test("Anthropic effort markers do not make a growing transcript look like a new system prompt", () => {
+    const effort = { role: "system", content: [], output_config: { effort: "medium" } };
+    const rules = { role: "system", content: [{ type: "text", text: "More rules" }] };
+    const before = { fingerprint: request([user("a"), effort]) };
+    const next = [user("a"), effort, { role: "assistant", content: "reply" }, user("b")];
+
+    expect(cacheMissReason(before, request([...next, effort]), quiet)).toBe("unknown");
+    expect(cacheMissReason(before, request([...next, effort]), { ...quiet, idleMs: 360_000 })).toBe(
+      "idle",
+    );
+    const appended = request([...next, rules, effort]);
+    expect(cacheMissReason(before, appended, quiet)).toBe("unknown");
+    const removed = request([...next, { role: "assistant", content: "reply again" }, effort]);
+    expect(cacheMissReason({ fingerprint: appended }, removed, quiet)).toBe("history_changed");
+  });
   test("OpenAI system/developer messages count as the system prompt", () => {
     const chat = (rules: string) =>
       requestFingerprint({
