@@ -1,6 +1,7 @@
 /** Deterministic decisions over Pi event data; no SDK handles or runtime ownership. */
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
+import { Schema } from "effect";
 
 export type Outcome = "ok" | "error" | "cancelled" | "interrupted";
 
@@ -193,17 +194,30 @@ const digest = (value: unknown) =>
 const isSystem = (message: unknown) =>
   ["system", "developer"].includes((message as { role?: unknown } | null)?.role as string);
 
+// Anthropic puts effort controls in empty system messages, not prompt text.
+const isEffortMarker = Schema.is(
+  Schema.Struct({
+    role: Schema.Literal("system"),
+    content: Schema.Tuple([]),
+    output_config: Schema.Struct({ effort: Schema.String }),
+  }),
+);
+
 /** Reads Anthropic, OpenAI chat/responses and Gemini payload shapes; undefined for anything else. */
 export function requestFingerprint(payload: unknown): RequestFingerprint | undefined {
   if (!payload || typeof payload !== "object") return undefined;
   const p = payload as Record<string, unknown>;
   const all = p.messages ?? p.input ?? p.contents;
   if (!Array.isArray(all)) return undefined;
+  const messages = all.filter((m) => !isEffortMarker(m));
+  const firstTurn = messages.findIndex((m) => !isSystem(m));
+  const leadingCount = firstTurn === -1 ? messages.length : firstTurn;
+  const instructions = p.system ?? p.instructions ?? p.systemInstruction;
   return {
     model: String(p.model ?? ""),
-    system: digest([p.system ?? p.instructions ?? p.systemInstruction, all.filter(isSystem)]),
+    system: digest([instructions, messages.slice(0, leadingCount)]),
     tools: digest(p.tools),
-    messages: all.filter((m) => !isSystem(m)).map(digest),
+    messages: messages.slice(leadingCount).map(digest),
   };
 }
 
