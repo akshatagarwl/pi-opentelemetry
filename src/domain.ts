@@ -1,7 +1,7 @@
 /** Deterministic decisions over Pi event data; no SDK handles or runtime ownership. */
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 
 export type Outcome = "ok" | "error" | "cancelled" | "interrupted";
 
@@ -176,6 +176,49 @@ export function modelCallAttributes(usage: Usage | null | undefined, thinkingLev
   if (read !== undefined && write !== undefined) attrs["pi.cache.miss"] = read === 0 && write > 0;
   if (thinkingLevel) attrs["gen_ai.request.reasoning.level"] = thinkingLevel;
   return attrs;
+}
+
+// The subset of Pi's assistant diagnostics that says why earlier context was not reused.
+// Decoding keeps only these fields, so messages, paths and IDs never reach telemetry.
+const ProviderDiagnostics = Schema.Struct({
+  diagnostics: Schema.Array(
+    Schema.Struct({
+      type: Schema.String,
+      details: Schema.optionalKey(
+        Schema.Struct({
+          reason: Schema.optionalKey(Schema.String),
+          transformations: Schema.optionalKey(
+            Schema.Array(Schema.Struct({ type: Schema.optionalKey(Schema.String) })),
+          ),
+        }),
+      ),
+    }),
+  ),
+});
+// Pi's own fallback codes; anything else could be free text.
+const ThreadFallbackReason = Schema.Literals([
+  "thread_not_found",
+  "thread_already_continued",
+  "thread_continue_in_flight",
+  "thread_unsupported_request",
+]);
+
+/** What the provider reported about reusing context: a thread replay and dropped thinking. */
+export function providerDiagnosticAttributes(message: unknown) {
+  const { diagnostics = [] } =
+    Option.getOrUndefined(Schema.decodeUnknownOption(ProviderDiagnostics)(message)) ?? {};
+  const fallback = diagnostics.findLast((d) => d.type === "anthropic_thread_fallback");
+  const reason = Schema.decodeUnknownOption(ThreadFallbackReason)(fallback?.details?.reason);
+  const dropped = diagnostics
+    .filter((d) => d.type === "anthropic_input_transformations")
+    .flatMap((d) => d.details?.transformations ?? [])
+    .filter((t) => t.type === "thinking_dropped").length;
+  return {
+    ...(fallback
+      ? { "pi.provider.thread.fallback_reason": Option.getOrElse(reason, () => "other") }
+      : {}),
+    ...(dropped > 0 ? { "pi.provider.thinking_dropped.count": dropped } : {}),
+  };
 }
 
 /** What a provider request looked like, as digests: enough to say why its prompt cache missed. */

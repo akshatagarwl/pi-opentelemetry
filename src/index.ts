@@ -5,6 +5,7 @@ import {
   requestFingerprint,
   type RequestFingerprint,
   modelCallAttributes,
+  providerDiagnosticAttributes,
   modelError,
   modelOutcome,
   completionOutcome,
@@ -149,6 +150,7 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
       ...responseAttributes(message.provider, message.model, message.stopReason),
       ...usageAttributes(message.usage),
       ...call,
+      ...providerDiagnosticAttributes(message),
       ...(idleMs !== undefined ? { "pi.cache.idle_ms": idleMs } : {}),
       ...(call["pi.cache.miss"] === true
         ? {
