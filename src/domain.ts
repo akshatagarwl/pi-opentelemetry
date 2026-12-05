@@ -47,7 +47,7 @@ export function skillReadAttributes(
   const path = (args as { path?: unknown } | null)?.path;
   const name =
     toolName === "read" && typeof path === "string" ? skills.get(resolve(cwd, path)) : undefined;
-  return name ? { "pi.skill.name": name } : {};
+  return name ? { "gen_ai.skill.name": name } : {};
 }
 export function toolCompletionAttributes(outcome: Outcome, durationMs?: number) {
   return {
@@ -141,7 +141,7 @@ export function usageAttributes(usage: Usage | null | undefined) {
   if (tokens.cacheRead !== undefined)
     attrs["gen_ai.usage.cache_read.input_tokens"] = tokens.cacheRead;
   if (tokens.cacheWrite !== undefined)
-    attrs["gen_ai.usage.cache_creation.input_tokens"] = tokens.cacheWrite;
+    attrs["gen_ai.usage.cache_write.input_tokens"] = tokens.cacheWrite;
   return attrs;
 }
 
@@ -162,7 +162,7 @@ export function modelCallAttributes(usage: Usage | null | undefined, thinkingLev
     attrs["pi.cost.source"] = cost.source;
   }
   if (read !== undefined && write !== undefined) attrs["pi.cache.miss"] = read === 0 && write > 0;
-  if (thinkingLevel) attrs["pi.thinking.level"] = thinkingLevel;
+  if (thinkingLevel) attrs["gen_ai.request.reasoning.level"] = thinkingLevel;
   return attrs;
 }
 

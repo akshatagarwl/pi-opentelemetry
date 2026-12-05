@@ -125,7 +125,7 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
     if (span && event.messageType === "user") {
       // `/skill:<name>` arrives expanded into Pi's skill block.
       const skill = parseSkillBlock(event.prompt)?.name;
-      if (skill) span.setAttribute("pi.skill.name", skill);
+      if (skill) span.setAttribute("gen_ai.skill.name", skill);
       telemetry?.content(span, session, "prompt", event.prompt);
     }
   });

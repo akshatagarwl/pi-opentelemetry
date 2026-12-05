@@ -65,8 +65,8 @@ describe("pure event decisions (no providers or I/O)", () => {
     expect(toolAttributes("read")).toEqual({ "gen_ai.tool.name": "read" });
     const skills = skillsByPath([{ name: "draw", filePath: "/s/tldraw/SKILL.md" }]);
     const read = (tool: string, args: unknown) => skillReadAttributes(skills, tool, args, "/s");
-    expect(read("read", { path: "/s/tldraw/SKILL.md" })).toEqual({ "pi.skill.name": "draw" });
-    expect(read("read", { path: "tldraw/SKILL.md" })).toEqual({ "pi.skill.name": "draw" });
+    expect(read("read", { path: "/s/tldraw/SKILL.md" })).toEqual({ "gen_ai.skill.name": "draw" });
+    expect(read("read", { path: "tldraw/SKILL.md" })).toEqual({ "gen_ai.skill.name": "draw" });
     // A SKILL.md Pi did not load, e.g. one being edited in a repo, is not a skill use.
     expect(read("read", { path: "/repo/tldraw/SKILL.md" })).toEqual({});
     expect(read("read", { path: "/s/tldraw/README.md" })).toEqual({});
@@ -84,7 +84,7 @@ describe("pure event decisions (no providers or I/O)", () => {
       "gen_ai.usage.input_tokens": 1000,
       "gen_ai.usage.output_tokens": 80,
       "gen_ai.usage.cache_read.input_tokens": 600,
-      "gen_ai.usage.cache_creation.input_tokens": 100,
+      "gen_ai.usage.cache_write.input_tokens": 100,
     });
     expect(usageAttributes({ output: 5, input: Number.NaN })).toEqual({
       "gen_ai.usage.output_tokens": 5,
@@ -101,7 +101,7 @@ describe("pure event decisions (no providers or I/O)", () => {
       "pi.cost.usd": 1.2,
       "pi.cost.source": "estimated",
       "pi.cache.miss": true,
-      "pi.thinking.level": "medium",
+      "gen_ai.request.reasoning.level": "medium",
     });
     expect(
       modelCallAttributes({

@@ -157,9 +157,9 @@ test("Pi loader lifecycle: retries, parallel/nested/failing tools, cancellation 
     assert.equal(interactions.length, 2);
     assert.equal(attr(interactions[0], "pi.outcome").stringValue, "ok");
     assert.equal(attr(interactions[1], "pi.outcome").stringValue, "cancelled");
-    assert.equal(attr(interactions[0], "pi.skill.name"), undefined);
-    assert.equal(attr(interactions[1], "pi.skill.name").stringValue, "gridlines");
-    const skillRead = spans.find((s: any) => attr(s, "pi.skill.name")?.stringValue === "draw");
+    assert.equal(attr(interactions[0], "gen_ai.skill.name"), undefined);
+    assert.equal(attr(interactions[1], "gen_ai.skill.name").stringValue, "gridlines");
+    const skillRead = spans.find((s: any) => attr(s, "gen_ai.skill.name")?.stringValue === "draw");
     assert.equal(attr(skillRead, "gen_ai.tool.name").stringValue, "read");
     assert.equal(spans.filter((s: any) => s.name === "pi.tool").length, 5);
     const compacted = spans.find((s: any) => s.name === "pi.compaction");
