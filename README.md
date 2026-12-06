@@ -9,8 +9,10 @@ Traces, logs and metrics for Pi 1.6.0 (Node 22.19+). Send OTLP HTTP/protobuf to 
 Load pi-otel only once per session to avoid duplicate telemetry.
 
 ```sh
-pi install git:github.com/akshatagarwl/pi-otel
+pi install npm:@akshatagarwl/pi-otel
 ```
+
+pi-otel ships as compiled JavaScript from npm only. A `git:` install has no `dist/` and fails to load. To run a checkout, run `pnpm install && pnpm build` in it and add its path to Pi's `packages`; rebuild after each change.
 
 Create `pi-otel.json` in Pi's agent directory (`~/.pi/agent`, or `$PI_CODING_AGENT_DIR` when set), protect it with `chmod 600`, then start a new session:
 
@@ -67,9 +69,9 @@ Shutdown is idempotent and awaits exporters for at most four seconds (transport 
 
 ## Library use
 
-`pi-otel/adapter` exports `OTelTelemetryAdapter`, a `@earendil-works/pi-telemetry` adapter. Pass it your own OTel tracer and, optionally, a meter. It registers no global providers and captures no content.
+`@akshatagarwl/pi-otel/adapter` exports `OTelTelemetryAdapter`, a `@earendil-works/pi-telemetry` adapter. Pass it your own OTel tracer and, optionally, a meter. It registers no global providers and captures no content.
 
-`pi-otel/host` exports `startHostTelemetry({ name, version })` for other Pi hosts such as [Ultimate](https://github.com/HazAT/ultimate). It reads the same configuration as the extension and returns a `context` to pass to Pi Durable's `Harness.open`, so the host's own Pi Durable and Pi AI spans and metrics are exported under its own `service.name`. Content is never captured. It returns `undefined` when no endpoint is configured.
+`@akshatagarwl/pi-otel/host` exports `startHostTelemetry({ name, version })` for other Pi hosts such as [Ultimate](https://github.com/HazAT/ultimate). It reads the same configuration as the extension and returns a `context` to pass to Pi Durable's `Harness.open`, so the host's own Pi Durable and Pi AI spans and metrics are exported under its own `service.name`. Content is never captured. It returns `undefined` when no endpoint is configured.
 
 ## Development
 
