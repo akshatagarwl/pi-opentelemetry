@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { ConfigurationError, resolveConfig, type Config } from "./config-core.ts";
 export { ConfigurationError, type Config } from "./config-core.ts";
 
 export function config(
   env = process.env,
-  path = join(homedir(), ".pi/agent/pi-otel.json"),
+  path = join(getAgentDir(), "pi-otel.json"),
 ): Config {
   let text: string | undefined;
   try {
