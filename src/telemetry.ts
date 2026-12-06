@@ -20,7 +20,6 @@ import {
 } from "@opentelemetry/sdk-metrics";
 import {
   detectResources,
-  hostDetector,
   osDetector,
   resourceAttributesEnvDetector,
   resourceFromAttributes,
@@ -29,6 +28,7 @@ import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
 import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import type { Config } from "./config.ts";
 
 /** Consecutive failed exports before the user is warned that data is being dropped. */
@@ -39,6 +39,14 @@ export function exportReason(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error ?? "unknown error");
   return message.replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, "<endpoint>").slice(0, 160);
 }
+
+/** Node's process.arch as OTel's well-known host.arch values; arm64, ppc64 and s390x match already. */
+const HOST_ARCH: Record<string, string> = {
+  x64: "amd64",
+  ia32: "x86",
+  arm: "arm32",
+  ppc: "ppc32",
+};
 
 export class Telemetry {
   traces: TracerProvider;
@@ -60,10 +68,13 @@ export class Telemetry {
   constructor(cfg: Config) {
     this.cfg = cfg;
     // host.name/os.type tell machines apart; OTEL_RESOURCE_ATTRIBUTES adds the user's own.
+    // No hostDetector: it also sends host.id, the machine's hardware UUID.
     const resource = detectResources({
-      detectors: [hostDetector, osDetector, resourceAttributesEnvDetector],
+      detectors: [osDetector, resourceAttributesEnvDetector],
     }).merge(
       resourceFromAttributes({
+        "host.name": hostname(),
+        "host.arch": HOST_ARCH[process.arch] ?? process.arch,
         "service.name": cfg.serviceName ?? "pi",
         "service.instance.id": randomUUID(),
         ...(cfg.serviceVersion ? { "service.version": cfg.serviceVersion } : {}),
