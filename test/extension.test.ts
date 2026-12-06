@@ -49,6 +49,9 @@ test("official exporters emit correlated full content, hierarchy and cumulative 
   assert.deepEqual(identity(traceResource), identity(metricResource));
   const hostName = traceResource.resource.attributes.find((a: any) => a.key === "host.name");
   assert.equal(hostName?.value.stringValue, (await import("node:os")).hostname());
+  const keys = traceResource.resource.attributes.map((a: any) => a.key);
+  assert.ok(keys.includes("host.arch"));
+  assert.ok(!keys.includes("host.id"), "the hardware UUID never leaves the machine");
   const spans = traceResource.scopes[0].spans;
   const log = decode("Logs", payloads["/v1/logs"][0]).resources[0].scopes[0].logs[0];
   assert.equal(spans[0].parentSpanId, spans[1].spanId);
