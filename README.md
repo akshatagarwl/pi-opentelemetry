@@ -12,7 +12,7 @@ Load pi-otel only once per session to avoid duplicate telemetry.
 pi install git:github.com/akshatagarwl/pi-otel
 ```
 
-Create `~/.pi/agent/pi-otel.json`, protect it with `chmod 600`, then start a new session:
+Create `pi-otel.json` in Pi's agent directory (`~/.pi/agent`, or `$PI_CODING_AGENT_DIR` when set), protect it with `chmod 600`, then start a new session:
 
 ```json
 {
