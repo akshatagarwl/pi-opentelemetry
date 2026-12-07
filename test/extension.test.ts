@@ -58,8 +58,13 @@ test("official exporters emit correlated full content, hierarchy and cumulative 
   assert.equal(log.traceId, spans[0].traceId);
   assert.equal(log.spanId, spans[0].spanId);
   assert.equal(log.body.stringValue.length, 135000);
-  const first = decode("Metrics", payloads["/v1/metrics"][0]).resources[0].scopes[0].metrics;
-  const second = decode("Metrics", payloads["/v1/metrics"][1]).resources[0].scopes[0].metrics;
+  // Pi's own scope; the exporters' otel.sdk.exporter.* metrics arrive in their own scope.
+  const piMetrics = (body: Buffer) =>
+    decode("Metrics", body).resources[0].scopes.find(
+      (s: any) => s.scope.name === "pi-opentelemetry",
+    ).metrics;
+  const first = piMetrics(payloads["/v1/metrics"][0]);
+  const second = piMetrics(payloads["/v1/metrics"][1]);
   for (let i = 0; i < first.length; i++) {
     assert.equal(first[i].name, second[i].name);
     assert.equal(first[i].sum.aggregationTemporality, second[i].sum.aggregationTemporality);

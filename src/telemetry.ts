@@ -41,6 +41,7 @@ import {
   type IExporterMetricsHelper,
   type ISerializer,
 } from "@opentelemetry/otlp-transformer";
+import type { MeterProvider as ApiMeterProvider } from "@opentelemetry/api";
 import { ExportWorker, workerTransport } from "./export-transport.ts";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
@@ -65,6 +66,9 @@ const HOST_ARCH: Record<string, string> = {
 
 /** An OTLP/protobuf exporter whose requests go through the export worker. */
 class Exporter<T> extends OTLPExporterBase<T> {
+  private readonly url: string;
+  private readonly componentType: string;
+  private readonly helper: IExporterMetricsHelper<T>;
   constructor(
     url: string,
     componentType: string,
@@ -81,6 +85,15 @@ class Exporter<T> extends OTLPExporterBase<T> {
         metrics as ExporterMetrics<T>,
         workerTransport(worker, url, headers),
       ),
+    );
+    this.url = url;
+    this.componentType = componentType;
+    this.helper = helper;
+  }
+  /** Record otel.sdk.exporter.* metrics (failures by error.type) once the MeterProvider exists. */
+  observe(meterProvider: ApiMeterProvider) {
+    this.setMetrics(
+      createOtlpHttpExporterMetrics(this.componentType, this.helper, this.url, meterProvider),
     );
   }
 }
@@ -165,6 +178,7 @@ export class Telemetry {
         }),
       ],
     });
+    for (const exporter of [spans, logs, metrics]) exporter.observe(this.metrics);
     const meter = this.metrics.getMeter("pi-opentelemetry");
     this.adapter = new OTelTelemetryAdapter(this.traces.getTracer("pi-opentelemetry"), meter);
     this.costCounter = this.adapter.metrics!.counter("pi.cost", { unit: "USD" });

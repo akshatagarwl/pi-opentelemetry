@@ -5,6 +5,7 @@ import { EXPORT_WARN_AFTER, Telemetry, exportReason } from "../src/telemetry.ts"
 import { exportHealthMessage, type ExportHealth } from "../src/domain.ts";
 import { Worker } from "node:worker_threads";
 import { once } from "node:events";
+import { decode } from "./wire.ts";
 
 /**
  * A collector on its own thread, like sigiro in its own process: it keeps answering while the
@@ -85,9 +86,11 @@ test("a reply that arrives while Pi's event loop is stalled still counts as a su
   await collector.close();
 }, 10_000);
 
-test("a collector that never replies still times out at 2 s", async () => {
+test("a collector that never replies times out at 2 s and is counted by error type", async () => {
   const collector = await threadCollector("hang");
   const telemetry = new Telemetry({ endpoint: collector.endpoint, content: false, headers: {} });
+  const metrics: Buffer[] = [];
+  collector.worker.on("message", (m) => m.path === "/v1/metrics" && metrics.push(m.body));
   const started = Date.now();
   const span = telemetry.span("pi.tool", "conversation");
   span.finish("ok");
@@ -95,6 +98,16 @@ test("a collector that never replies still times out at 2 s", async () => {
   await telemetry.traces.forceFlush().catch(() => {});
   assert.equal(telemetry.exportFailures, 1);
   assert.ok(Date.now() - started < 4000, "the 2 s export timeout still applies");
+
+  await telemetry.metrics.forceFlush();
+  const points = metrics
+    .flatMap((body) => decode("Metrics", body).resources)
+    .flatMap((r: any) => r.scopes.flatMap((s: any) => s.metrics))
+    .filter((m: any) => m.name === "otel.sdk.exporter.span.exported")
+    .flatMap((m: any) => m.sum.dataPoints);
+  const errorType = (p: any) =>
+    p.attributes.find((a: any) => a.key === "error.type")?.value.stringValue;
+  assert.deepEqual(points.map(errorType), ["TimeoutError"]);
   await telemetry.close();
   await collector.close();
 }, 10_000);
