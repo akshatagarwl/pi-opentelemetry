@@ -1,5 +1,5 @@
 {
-  "name": "@akshatagarwl/pi-otel",
+  "name": "@akshatag/pi-otel",
   "version": "1.0.0",
   "description": "OpenTelemetry traces, metrics and logs for Pi and Pi hosts",
   "keywords": [],

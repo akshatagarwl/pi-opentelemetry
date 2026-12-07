@@ -18,7 +18,7 @@ test("the packed package loads from node_modules", { timeout: 120_000 }, async (
       .trim()
       .split("\n")
       .at(-1)!;
-    const root = join(work, "node_modules/@akshatagarwl/pi-otel");
+    const root = join(work, "node_modules/@akshatag/pi-otel");
     mkdirSync(root, { recursive: true });
     execFileSync("tar", ["xzf", tarball, "-C", root, "--strip-components=1"]);
     const files = execFileSync("tar", ["tzf", tarball], { encoding: "utf8" });
