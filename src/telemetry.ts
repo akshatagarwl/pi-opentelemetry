@@ -24,9 +24,24 @@ import {
   resourceAttributesEnvDetector,
   resourceFromAttributes,
 } from "@opentelemetry/resources";
-import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
-import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";
-import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
+import {
+  OTLPExporterBase,
+  createOtlpNetworkExportDelegate,
+  getSharedConfigurationDefaults,
+  type ExporterMetrics,
+} from "@opentelemetry/otlp-exporter-base";
+import { createOtlpHttpExporterMetrics } from "@opentelemetry/otlp-exporter-base/node-http";
+import {
+  LogsExporterMetricsHelper,
+  MetricsExporterMetricsHelper,
+  ProtobufLogsSerializer,
+  ProtobufMetricsSerializer,
+  ProtobufTraceSerializer,
+  TraceExporterMetricsHelper,
+  type IExporterMetricsHelper,
+  type ISerializer,
+} from "@opentelemetry/otlp-transformer";
+import { ExportWorker, workerTransport } from "./export-transport.ts";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import type { Config } from "./config.ts";
@@ -48,6 +63,28 @@ const HOST_ARCH: Record<string, string> = {
   ppc: "ppc32",
 };
 
+/** An OTLP/protobuf exporter whose requests go through the export worker. */
+class Exporter<T> extends OTLPExporterBase<T> {
+  constructor(
+    url: string,
+    componentType: string,
+    helper: IExporterMetricsHelper<T>,
+    serializer: ISerializer<T, unknown>,
+    worker: ExportWorker,
+    headers: Record<string, string>,
+  ) {
+    const metrics = createOtlpHttpExporterMetrics(componentType, helper, url, undefined);
+    super(
+      createOtlpNetworkExportDelegate(
+        { ...getSharedConfigurationDefaults(), timeoutMillis: 2000 },
+        serializer,
+        metrics as ExporterMetrics<T>,
+        workerTransport(worker, url, headers),
+      ),
+    );
+  }
+}
+
 export class Telemetry {
   traces: TracerProvider;
   logs: LoggerProvider;
@@ -64,6 +101,7 @@ export class Telemetry {
   >();
   private costCounter;
   private closing?: Promise<void>;
+  private worker = new ExportWorker();
   readonly cfg: Config;
   constructor(cfg: Config) {
     this.cfg = cfg;
@@ -80,38 +118,48 @@ export class Telemetry {
         ...(cfg.serviceVersion ? { "service.version": cfg.serviceVersion } : {}),
       }),
     );
-    const options = (signal: string) => ({
-      url: `${cfg.endpoint!.replace(/\/$/, "")}/v1/${signal}`,
-      headers: cfg.headers,
-      timeoutMillis: 2000,
-    });
+    const url = (signal: string) => `${cfg.endpoint!.replace(/\/$/, "")}/v1/${signal}`;
+    const headers = cfg.headers;
+    const spans = new Exporter(
+      url("traces"),
+      "otlp_http_span_exporter",
+      TraceExporterMetricsHelper,
+      ProtobufTraceSerializer,
+      this.worker,
+      headers,
+    );
+    const logs = new Exporter(
+      url("logs"),
+      "otlp_http_log_exporter",
+      LogsExporterMetricsHelper,
+      ProtobufLogsSerializer,
+      this.worker,
+      headers,
+    );
+    const metrics = Object.assign(
+      new Exporter(
+        url("metrics"),
+        "otlp_http_metric_exporter",
+        MetricsExporterMetricsHelper,
+        ProtobufMetricsSerializer,
+        this.worker,
+        headers,
+      ),
+      { selectAggregationTemporality: () => AggregationTemporality.CUMULATIVE },
+    );
     this.traces = new TracerProvider({
       resource,
-      spanProcessors: [
-        new BatchSpanProcessor({
-          exporter: this.monitor("traces", new OTLPTraceExporter(options("traces"))),
-        }),
-      ],
+      spanProcessors: [new BatchSpanProcessor({ exporter: this.monitor("traces", spans) })],
     });
     this.logs = new LoggerProvider({
       resource,
-      processors: [
-        new BatchLogRecordProcessor({
-          exporter: this.monitor("logs", new OTLPLogExporter(options("logs"))),
-        }),
-      ],
+      processors: [new BatchLogRecordProcessor({ exporter: this.monitor("logs", logs) })],
     });
     this.metrics = new MeterProvider({
       resource,
       readers: [
         new PeriodicExportingMetricReader({
-          exporter: this.monitor(
-            "metrics",
-            new OTLPMetricExporter({
-              ...options("metrics"),
-              temporalityPreference: AggregationTemporality.CUMULATIVE,
-            }),
-          ),
+          exporter: this.monitor("metrics", metrics),
           exportIntervalMillis: 30000,
           exportTimeoutMillis: 3000,
         }),
@@ -223,6 +271,7 @@ export class Telemetry {
     const work = Promise.allSettled(held.map((span) => span.done)).then(() =>
       Promise.allSettled([this.traces.shutdown(), this.logs.shutdown(), this.metrics.shutdown()]),
     );
+    void work.finally(() => this.worker.close());
     try {
       // Timeout interrupts the waiter, not SDK work. allSettled observes late rejections.
       const result = await Effect.runPromise(

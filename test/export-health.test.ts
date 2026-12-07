@@ -3,6 +3,32 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { EXPORT_WARN_AFTER, Telemetry, exportReason } from "../src/telemetry.ts";
 import { exportHealthMessage, type ExportHealth } from "../src/domain.ts";
+import { Worker } from "node:worker_threads";
+import { once } from "node:events";
+
+/**
+ * A collector on its own thread, like sigiro in its own process: it keeps answering while the
+ * test stalls the main thread. It posts each request's path and body, answers metrics at once
+ * and traces per `traces`: "ok" answers, "hang" never does.
+ */
+async function threadCollector(traces: "ok" | "hang") {
+  const worker = new Worker(
+    `const { parentPort, workerData } = require("node:worker_threads");
+     const server = require("node:http").createServer((req, res) => {
+       const chunks = [];
+       req.on("data", (c) => chunks.push(c));
+       req.on("end", () => {
+         parentPort.postMessage({ path: req.url, body: Buffer.concat(chunks) });
+         if (req.url === "/v1/traces" && workerData === "hang") return;
+         res.end();
+       });
+     });
+     server.listen(0, "127.0.0.1", () => parentPort.postMessage({ port: server.address().port }));`,
+    { eval: true, workerData: traces },
+  );
+  const [{ port }] = await once(worker, "message");
+  return { endpoint: `http://127.0.0.1:${port}`, worker, close: () => worker.terminate() };
+}
 
 test("warns once per failing streak and reports recovery", async () => {
   let status = 404;
@@ -40,6 +66,38 @@ test("warns once per failing streak and reports recovery", async () => {
   await telemetry.close();
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
+
+test("a reply that arrives while Pi's event loop is stalled still counts as a success", async () => {
+  const collector = await threadCollector("ok");
+  const telemetry = new Telemetry({ endpoint: collector.endpoint, content: false, headers: {} });
+  // Stall the main thread past the 2 s timeout as soon as the collector has the batch,
+  // inside an I/O callback as Pi's renders and stream handlers do.
+  collector.worker.once("message", () => {
+    const end = Date.now() + 2500;
+    while (Date.now() < end);
+  });
+  const span = telemetry.span("pi.tool", "conversation");
+  span.finish("ok");
+  await span.done;
+  await telemetry.traces.forceFlush();
+  assert.equal(telemetry.exportFailures, 0);
+  await telemetry.close();
+  await collector.close();
+}, 10_000);
+
+test("a collector that never replies still times out at 2 s", async () => {
+  const collector = await threadCollector("hang");
+  const telemetry = new Telemetry({ endpoint: collector.endpoint, content: false, headers: {} });
+  const started = Date.now();
+  const span = telemetry.span("pi.tool", "conversation");
+  span.finish("ok");
+  await span.done;
+  await telemetry.traces.forceFlush().catch(() => {});
+  assert.equal(telemetry.exportFailures, 1);
+  assert.ok(Date.now() - started < 4000, "the 2 s export timeout still applies");
+  await telemetry.close();
+  await collector.close();
+}, 10_000);
 
 test("a throwing listener does not break exports", async () => {
   const telemetry = new Telemetry({ endpoint: "http://127.0.0.1:1", content: false, headers: {} });
