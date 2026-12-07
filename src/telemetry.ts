@@ -30,6 +30,7 @@ import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import type { Config } from "./config.ts";
+import { stallTolerantAgent } from "./agent.ts";
 
 /** Consecutive failed exports before the user is warned that data is being dropped. */
 export const EXPORT_WARN_AFTER = 3;
@@ -84,6 +85,7 @@ export class Telemetry {
       url: `${cfg.endpoint!.replace(/\/$/, "")}/v1/${signal}`,
       headers: cfg.headers,
       timeoutMillis: 2000,
+      httpAgentOptions: stallTolerantAgent,
     });
     this.traces = new TracerProvider({
       resource,
