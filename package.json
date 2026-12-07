@@ -1,5 +1,5 @@
 {
-  "name": "@akshatag/pi-otel",
+  "name": "pi-opentelemetry",
   "version": "1.0.0",
   "description": "OpenTelemetry traces, metrics and logs for Pi and Pi hosts",
   "keywords": [],
@@ -26,9 +26,6 @@
       "types": "./dist/host.d.ts",
       "default": "./dist/host.js"
     }
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "scripts": {
     "test": "vitest run",
