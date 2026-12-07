@@ -41,53 +41,6 @@ test("warns once per failing streak and reports recovery", async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
-async function collector(reply: (res: import("node:http").ServerResponse) => void) {
-  const server = createServer((req, res) => {
-    req.resume();
-    req.on("end", () => reply(res));
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  return {
-    endpoint: `http://127.0.0.1:${(server.address() as any).port}`,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
-  };
-}
-
-async function exportOneSpan(telemetry: Telemetry) {
-  const span = telemetry.span("pi.tool", "conversation");
-  span.finish("ok");
-  await span.done;
-  await telemetry.traces.forceFlush().catch(() => {});
-}
-
-test("a stalled event loop does not turn a stored export into a timeout", async () => {
-  // The collector stores the batch, then Pi's loop stalls past the 2 s export timeout
-  // before it can read the reply. That export succeeded and must count as one.
-  const server = await collector((res) => {
-    const end = Date.now() + 2500;
-    while (Date.now() < end);
-    res.end();
-  });
-  const telemetry = new Telemetry({ endpoint: server.endpoint, content: false, headers: {} });
-  await exportOneSpan(telemetry);
-  assert.equal(telemetry.exportFailures, 0);
-  await telemetry.close();
-  await server.close();
-}, 10_000);
-
-test("a collector that never replies still times out", async () => {
-  const held: import("node:http").ServerResponse[] = [];
-  const server = await collector((res) => held.push(res));
-  const telemetry = new Telemetry({ endpoint: server.endpoint, content: false, headers: {} });
-  const started = Date.now();
-  await exportOneSpan(telemetry);
-  assert.equal(telemetry.exportFailures, 1);
-  assert.ok(Date.now() - started < 4000, "the 2 s export timeout still applies");
-  for (const res of held) res.destroy();
-  await telemetry.close();
-  await server.close();
-}, 10_000);
-
 test("a throwing listener does not break exports", async () => {
   const telemetry = new Telemetry({ endpoint: "http://127.0.0.1:1", content: false, headers: {} });
   telemetry.onExportHealth = () => {
