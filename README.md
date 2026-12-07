@@ -1,4 +1,4 @@
-# pi-otel
+# pi-opentelemetry
 
 ![Illustrative Pi interaction trace with model and tool spans, correlated content logs, and token and cost metrics exported over OTLP.](assets/overview.svg)
 
@@ -6,15 +6,15 @@ Traces, logs and metrics for Pi 1.6.0 (Node 22.19+). Send OTLP HTTP/protobuf to 
 
 ## Install
 
-Load pi-otel only once per session to avoid duplicate telemetry.
+Load pi-opentelemetry only once per session to avoid duplicate telemetry.
 
 ```sh
 pi install npm:pi-opentelemetry
 ```
 
-pi-otel ships as compiled JavaScript from npm only. A `git:` install has no `dist/` and fails to load. To run a checkout, run `pnpm install && pnpm build` in it and add its path to Pi's `packages`; rebuild after each change.
+pi-opentelemetry ships as compiled JavaScript from npm only. A `git:` install has no `dist/` and fails to load. To run a checkout, run `pnpm install && pnpm build` in it and add its path to Pi's `packages`; rebuild after each change.
 
-Create `pi-otel.json` in Pi's agent directory (`~/.pi/agent`, or `$PI_CODING_AGENT_DIR` when set), protect it with `chmod 600`, then start a new session:
+Create `pi-opentelemetry.json` in Pi's agent directory (`~/.pi/agent`, or `$PI_CODING_AGENT_DIR` when set), protect it with `chmod 600`, then start a new session:
 
 ```json
 {

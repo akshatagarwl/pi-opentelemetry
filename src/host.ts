@@ -10,7 +10,7 @@ export interface HostTelemetry {
 
 /**
  * OTLP export for another Pi host, such as Ultimate. The host's native, content-free Pi
- * telemetry goes to the configured pi-otel endpoint under the host's own service name.
+ * telemetry goes to the configured pi-opentelemetry endpoint under the host's own service name.
  * Resolves undefined when no endpoint is configured.
  */
 export async function startHostTelemetry(

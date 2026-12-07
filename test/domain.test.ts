@@ -203,7 +203,7 @@ describe("pure configuration snapshots", () => {
       serviceName: "pi",
     });
     for (const text of ['{"endpoint":5}', '{"serviceName":false}', '{"content":0}'])
-      expect(() => resolveConfig({}, text)).toThrow("Invalid pi-otel configuration");
+      expect(() => resolveConfig({}, text)).toThrow("Invalid pi-opentelemetry configuration");
     expect(() => resolveConfig({}, '{"serviceName":""}')).toThrow("Invalid service name");
   });
   test("invalid files reject even with complete environment overrides", () => {
@@ -213,7 +213,7 @@ describe("pure configuration snapshots", () => {
       PI_OTEL_HEADERS: "{}",
     };
     for (const text of ["{", "null", '{"content":"false"}', '{"headers":{"a":1}}'])
-      expect(() => resolveConfig(env, text)).toThrow("Invalid pi-otel configuration");
+      expect(() => resolveConfig(env, text)).toThrow("Invalid pi-opentelemetry configuration");
     for (const env of [
       { PI_OTEL_CONTENT: "" },
       { PI_OTEL_HEADERS: "{" },

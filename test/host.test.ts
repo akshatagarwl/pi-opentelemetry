@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { startHostTelemetry } from "../src/host.ts";
 import { decode } from "./wire.ts";
 
-const missing = "/nonexistent/pi-otel.json";
+const missing = "/nonexistent/pi-opentelemetry.json";
 
 test("a host without an endpoint exports nothing", async () => {
   assert.equal(await startHostTelemetry({ name: "ultimate" }, {}, missing), undefined);

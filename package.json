@@ -3,15 +3,15 @@
   "version": "1.0.0",
   "description": "OpenTelemetry traces, metrics and logs for Pi and Pi hosts",
   "keywords": [],
-  "homepage": "https://github.com/akshatagarwl/pi-otel#readme",
+  "homepage": "https://github.com/akshatagarwl/pi-opentelemetry#readme",
   "bugs": {
-    "url": "https://github.com/akshatagarwl/pi-otel/issues"
+    "url": "https://github.com/akshatagarwl/pi-opentelemetry/issues"
   },
   "license": "ISC",
   "author": "",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/akshatagarwl/pi-otel.git"
+    "url": "git+https://github.com/akshatagarwl/pi-opentelemetry.git"
   },
   "files": [
     "dist"

@@ -5,8 +5,8 @@ import { config } from "../src/config.ts";
 test("private defaults, explicit opt-in and invalid configuration", () => {
   assert.equal(config({}, "/nonexistent").content, false);
   assert.equal(
-    config({ PI_OTEL_SERVICE_NAME: "pi-otel-validation" }, "/nonexistent").serviceName,
-    "pi-otel-validation",
+    config({ PI_OTEL_SERVICE_NAME: "pi-opentelemetry-validation" }, "/nonexistent").serviceName,
+    "pi-opentelemetry-validation",
   );
   assert.throws(() => config({ PI_OTEL_SERVICE_NAME: "" }, "/nonexistent"));
   assert.equal(config({ PI_OTEL_CONTENT: "true" }, "/nonexistent").content, true);
@@ -19,9 +19,9 @@ test("the file lives in Pi's agent directory, including PI_CODING_AGENT_DIR", as
   const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
-  const dir = mkdtempSync(join(tmpdir(), "pi-otel-agent-"));
+  const dir = mkdtempSync(join(tmpdir(), "pi-opentelemetry-agent-"));
   try {
-    writeFileSync(join(dir, "pi-otel.json"), JSON.stringify({ serviceName: "from-agent-dir" }));
+    writeFileSync(join(dir, "pi-opentelemetry.json"), JSON.stringify({ serviceName: "from-agent-dir" }));
     vi.stubEnv("PI_CODING_AGENT_DIR", dir);
     assert.equal(config({}).serviceName, "from-agent-dir");
   } finally {
@@ -34,7 +34,7 @@ test("file precedence preserves false, empty overrides and strict malformed inpu
   const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
-  const dir = mkdtempSync(join(tmpdir(), "pi-otel-config-"));
+  const dir = mkdtempSync(join(tmpdir(), "pi-opentelemetry-config-"));
   const path = join(dir, "config.json");
   try {
     writeFileSync(

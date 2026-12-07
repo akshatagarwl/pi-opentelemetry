@@ -33,7 +33,7 @@ export function resolveConfig(
     try {
       file = decodeFile(JSON.parse(text));
     } catch {
-      throw new ConfigurationError({ message: "Invalid pi-otel configuration" });
+      throw new ConfigurationError({ message: "Invalid pi-opentelemetry configuration" });
     }
   }
   const endpoint = env.PI_OTEL_ENDPOINT ?? file.endpoint;
@@ -46,7 +46,7 @@ export function resolveConfig(
       url.search ||
       url.hash
     )
-      throw new Error("Invalid pi-otel endpoint");
+      throw new Error("Invalid pi-opentelemetry endpoint");
   }
   const rawContent = env.PI_OTEL_CONTENT;
   const content =

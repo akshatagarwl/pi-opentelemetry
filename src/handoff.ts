@@ -14,7 +14,7 @@ import type { TelemetryCarrier } from "@earendil-works/pi-telemetry";
 export type Handoff = { carrier: TelemetryCarrier; session: string };
 type Offer = Handoff & { texts: string[]; expires: number };
 
-const KEY = Symbol.for("pi-otel.handoffs");
+const KEY = Symbol.for("pi-opentelemetry.handoffs");
 /** An offer nobody claims (a tell to a running child is steering, not a new prompt) expires. */
 export const HANDOFF_TTL_MS = 10 * 60_000;
 const MAX_OFFERS = 64;

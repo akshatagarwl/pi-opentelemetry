@@ -64,7 +64,7 @@ test("export reasons and messages never carry the endpoint", () => {
     exportHealthMessage({ state: "failing", failures: 3, signal: "logs", reason: "Not Found" }),
     {
       message:
-        "pi-otel: 3 telemetry exports failed in a row (logs: Not Found); data is being dropped",
+        "pi-opentelemetry: 3 telemetry exports failed in a row (logs: Not Found); data is being dropped",
       level: "warning",
     },
   );

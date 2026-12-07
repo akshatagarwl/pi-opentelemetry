@@ -8,7 +8,7 @@ export class TelemetryStartupError extends Schema.TaggedError<TelemetryStartupEr
 ) {}
 
 export class TelemetryService extends Context.Service<TelemetryService, Telemetry>()(
-  "pi-otel/TelemetryService",
+  "pi-opentelemetry/TelemetryService",
 ) {
   static layer(cfg: Config) {
     return Layer.effect(

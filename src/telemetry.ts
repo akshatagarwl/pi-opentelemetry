@@ -117,8 +117,8 @@ export class Telemetry {
         }),
       ],
     });
-    const meter = this.metrics.getMeter("pi-otel");
-    this.adapter = new OTelTelemetryAdapter(this.traces.getTracer("pi-otel"), meter);
+    const meter = this.metrics.getMeter("pi-opentelemetry");
+    this.adapter = new OTelTelemetryAdapter(this.traces.getTracer("pi-opentelemetry"), meter);
     this.costCounter = this.adapter.metrics!.counter("pi.cost", { unit: "USD" });
   }
   private monitor<T extends { export: (...args: any[]) => void }>(signal: string, exporter: T): T {
@@ -184,7 +184,7 @@ export class Telemetry {
     }
     const sc = this.adapter.identity(span.span);
     if (!sc) return;
-    this.logs.getLogger("pi-otel").emit({
+    this.logs.getLogger("pi-opentelemetry").emit({
       context: trace.setSpanContext(ROOT_CONTEXT, sc),
       body: content.body,
       attributes: {

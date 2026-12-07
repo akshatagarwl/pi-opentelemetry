@@ -323,11 +323,11 @@ export function exportHealthMessage(health: ExportHealth): {
 } {
   return health.state === "failing"
     ? {
-        message: `pi-otel: ${health.failures} telemetry exports failed in a row (${health.signal}: ${health.reason}); data is being dropped`,
+        message: `pi-opentelemetry: ${health.failures} telemetry exports failed in a row (${health.signal}: ${health.reason}); data is being dropped`,
         level: "warning",
       }
     : {
-        message: `pi-otel: telemetry exports recovered after ${health.failures} failures; data from that window was dropped`,
+        message: `pi-opentelemetry: telemetry exports recovered after ${health.failures} failures; data from that window was dropped`,
         level: "info",
       };
 }
