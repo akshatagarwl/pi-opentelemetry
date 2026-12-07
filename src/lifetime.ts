@@ -5,6 +5,7 @@ export type { Outcome } from "./domain.ts";
 /** Event hooks cannot return the callback promise (it would block event delivery). */
 export class SpanLifetime {
   readonly span: TelemetrySpan;
+  readonly name: string;
   readonly done: Promise<void>;
   private release!: () => void;
   private finished = false;
@@ -12,6 +13,7 @@ export class SpanLifetime {
     let admitted!: TelemetrySpan;
     const { promise: gate, resolve } = Promise.withResolvers<void>();
     this.release = resolve;
+    this.name = name;
     this.done = context.startSpan({ name, attributes }, (span) => {
       admitted = span;
       return gate;

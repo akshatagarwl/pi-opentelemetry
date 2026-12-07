@@ -43,6 +43,7 @@ import {
 } from "@opentelemetry/otlp-transformer";
 import type { MeterProvider as ApiMeterProvider } from "@opentelemetry/api";
 import { ExportWorker, workerTransport } from "./export-transport.ts";
+import { watchStalls } from "./stall.ts";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import type { Config } from "./config.ts";
@@ -115,6 +116,8 @@ export class Telemetry {
   private costCounter;
   private closing?: Promise<void>;
   private worker = new ExportWorker();
+  private stallDuration;
+  private stopStallWatch;
   readonly cfg: Config;
   constructor(cfg: Config) {
     this.cfg = cfg;
@@ -182,6 +185,37 @@ export class Telemetry {
     const meter = this.metrics.getMeter("pi-opentelemetry");
     this.adapter = new OTelTelemetryAdapter(this.traces.getTracer("pi-opentelemetry"), meter);
     this.costCounter = this.adapter.metrics!.counter("pi.cost", { unit: "USD" });
+    this.stallDuration = meter.createHistogram("pi.event_loop.stall.duration", {
+      unit: "s",
+      description: "How long Pi's main thread was blocked, for stalls of 250 ms or more.",
+      advice: { explicitBucketBoundaries: [0.25, 0.5, 1, 2, 5, 10, 30, 60] },
+    });
+    this.stopStallWatch = watchStalls((start, ms) => this.stalled(start, ms));
+  }
+  /**
+   * Records a stall as a `pi.stall` span under the newest open Pi span (the tool, model call or
+   * interaction that was running), or as a root span when Pi was idle.
+   */
+  private stalled(startMs: number, durationMs: number) {
+    const open = [...this.held];
+    const parent = open.at(-1);
+    const sc = parent && this.adapter.identity(parent.span);
+    const state = parent ? "busy" : "idle";
+    this.stallDuration.record(durationMs / 1000, { "pi.stall.state": state });
+    this.traces
+      .getTracer("pi-opentelemetry")
+      .startSpan(
+        "pi.stall",
+        {
+          startTime: startMs,
+          attributes: {
+            "pi.stall.state": state,
+            "pi.stall.open_spans": open.map((span) => span.name),
+          },
+        },
+        sc ? trace.setSpanContext(ROOT_CONTEXT, sc) : ROOT_CONTEXT,
+      )
+      .end(startMs + durationMs);
   }
   private monitor<T extends { export: (...args: any[]) => void }>(signal: string, exporter: T): T {
     const original = exporter.export.bind(exporter);
@@ -280,6 +314,7 @@ export class Telemetry {
     return (this.closing ??= this.shutdown());
   }
   private async shutdown() {
+    this.stopStallWatch();
     const held = [...this.held];
     for (const span of held) span.finish("interrupted");
     const work = Promise.allSettled(held.map((span) => span.done)).then(() =>
