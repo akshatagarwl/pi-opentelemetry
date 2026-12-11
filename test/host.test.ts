@@ -55,3 +55,43 @@ test("Node loads the host entry without a TypeScript loader", () => {
   );
   assert.equal(out.trim(), "function");
 });
+
+test("a host reads its receiver and export health, never the endpoint path or headers", async () => {
+  let status = 503;
+  const server = createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      res.statusCode = status;
+      res.end();
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const receiver = `127.0.0.1:${(server.address() as any).port}`;
+  const env = {
+    PI_OTEL_ENDPOINT: `http://${receiver}/otlp`,
+    PI_OTEL_HEADERS: '{"x-key":"s3cret"}',
+  };
+  const exported = async () => {
+    const host = await startHostTelemetry({ name: "ultimate" }, env, missing);
+    assert.ok(host);
+    assert.equal(host.receiver, receiver);
+    assert.deepEqual(host.health(), { failures: 0, lastOk: undefined, lastFailure: undefined });
+    await host.context.startSpan({ name: "pi.durable.submit" }, () => {});
+    await host.close();
+    return host.health();
+  };
+
+  const failing = await exported();
+  assert.ok(failing.failures >= 1);
+  assert.equal(failing.lastOk, undefined);
+  assert.ok(failing.lastFailure?.at);
+  assert.ok(!JSON.stringify(failing).includes("/otlp"));
+  assert.ok(!JSON.stringify(failing).includes("s3cret"));
+
+  status = 200;
+  const ok = await exported();
+  assert.equal(ok.failures, 0);
+  assert.ok(ok.lastOk);
+  assert.equal(ok.lastFailure, undefined);
+  server.close();
+});

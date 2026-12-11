@@ -71,7 +71,7 @@ Shutdown is idempotent and awaits exporters for at most four seconds (transport 
 
 `pi-opentelemetry/adapter` exports `OTelTelemetryAdapter`, a `@earendil-works/pi-telemetry` adapter. Pass it your own OTel tracer and, optionally, a meter. It registers no global providers and captures no content.
 
-`pi-opentelemetry/host` exports `startHostTelemetry({ name, version })` for other Pi hosts such as [Ultimate](https://github.com/HazAT/ultimate). It reads the same configuration as the extension and returns a `context` to pass to Pi Durable's `Harness.open`, so the host's own Pi Durable and Pi AI spans and metrics are exported under its own `service.name`. Content is never captured. It returns `undefined` when no endpoint is configured.
+`pi-opentelemetry/host` exports `startHostTelemetry({ name, version })` for other Pi hosts such as [Ultimate](https://github.com/HazAT/ultimate). It reads the same configuration as the extension and returns a `context` to pass to Pi Durable's `Harness.open`, so the host's own Pi Durable and Pi AI spans and metrics are exported under its own `service.name`. Content is never captured. It returns `undefined` when no endpoint is configured. For the host's own status display, `receiver` is the endpoint's host and port, and `health()` returns `{ failures, lastOk?, lastFailure? }`: failed exports since the last success, when an export last succeeded, and the newest failure's signal and reason. Neither carries the endpoint's path or the headers.
 
 ## Development
 
