@@ -2,9 +2,22 @@ import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { config } from "./config.ts";
 import { startTelemetry } from "./runtime.ts";
 
+/** Export health for a host's own status display; never carries the endpoint or headers. */
+export interface HostExportHealth {
+  /** Failed exports since the last successful one, across all signals. */
+  failures: number;
+  /** When an export last succeeded, in ms since the epoch. */
+  lastOk?: number;
+  /** The newest failed export. */
+  lastFailure?: { at: number; signal: string; reason: string };
+}
+
 export interface HostTelemetry {
   /** Pass to Pi Durable's `Harness.open` options; Pi AI requests become its children. */
   readonly context: TelemetryContext;
+  /** The receiver's host and port, without scheme, path or headers. */
+  readonly receiver: string;
+  health(): HostExportHealth;
   close(): Promise<void>;
 }
 
@@ -26,5 +39,14 @@ export async function startHostTelemetry(
     serviceName: service.name,
     serviceVersion: service.version,
   });
-  return { context: telemetry.adapter, close };
+  return {
+    context: telemetry.adapter,
+    receiver: new URL(cfg.endpoint).host,
+    health: () => ({
+      failures: telemetry.exportFailures,
+      lastOk: telemetry.lastExportOk,
+      lastFailure: telemetry.lastExportFailure,
+    }),
+    close,
+  };
 }
