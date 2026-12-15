@@ -63,7 +63,11 @@ describe("pure event decisions (no providers or I/O)", () => {
       textBlock,
     ]);
     expect(thinking.thinkingSignature).toBe("cipher");
-    expect(toolAttributes("read")).toEqual({ "gen_ai.tool.name": "read" });
+    expect(toolAttributes("read")).toEqual({
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.name": "read",
+    });
+    expect(toolAttributes("read", "toolu_1")["gen_ai.tool.call.id"]).toBe("toolu_1");
     const skills = skillsByPath([{ name: "draw", filePath: "/s/tldraw/SKILL.md" }]);
     const read = (tool: string, args: unknown) => skillReadAttributes(skills, tool, args, "/s");
     expect(read("read", { path: "/s/tldraw/SKILL.md" })).toEqual({ "gen_ai.skill.name": "draw" });
