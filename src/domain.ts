@@ -1,6 +1,7 @@
 /** Deterministic decisions over Pi event data; no SDK handles or runtime ownership. */
 import { createHash } from "node:crypto";
-import { resolve } from "node:path";
+import { basename, dirname, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Option, Schema } from "effect";
 
 export type Outcome = "ok" | "error" | "cancelled" | "interrupted";
@@ -39,21 +40,75 @@ export function toolAttributes(name: string, callId?: string) {
     ...(callId ? { "gen_ai.tool.call.id": callId } : {}),
   };
 }
-/** Pi's loaded skills by the file the model reads to load one. */
-export function skillsByPath(skills: readonly { name: string; filePath: string }[] = []) {
-  return new Map(skills.map((skill) => [skill.filePath, skill.name]));
+export interface LoadedSkill {
+  name: string;
+  filePath: string;
+  baseDir?: string;
+  description?: string;
 }
-/** A `read` of a loaded skill's file is that skill's use; the name is not content, so it is always recorded. */
-export function skillReadAttributes(
-  skills: ReadonlyMap<string, string>,
+/**
+ * Pi's loaded skills. Only a `SKILL.md` skill owns its folder: a single-file
+ * skill's folder is the shared skills directory, which holds other skills too.
+ */
+export function loadedSkills(skills: readonly LoadedSkill[] = []) {
+  return skills.map((skill) => ({
+    ...skill,
+    folder:
+      basename(skill.filePath) === "SKILL.md"
+        ? (skill.baseDir ?? dirname(skill.filePath))
+        : undefined,
+  }));
+}
+export type Skills = ReturnType<typeof loadedSkills>;
+/** The skill that owns `path`, and the file's skill-relative name unless it is the skill file itself. */
+function owner(skills: Skills, path: string) {
+  const exact = skills.find((skill) => skill.filePath === path);
+  if (exact) return { skill: exact };
+  // Nested skill folders: the deepest one owns the file.
+  const skill = skills
+    .filter((s) => s.folder && path.startsWith(s.folder + sep))
+    .sort((a, b) => b.folder!.length - a.folder!.length)[0];
+  return skill ? { skill, resource: relative(skill.folder!, path) } : undefined;
+}
+/** A path a shell command names inside a skill folder, with `~/` expanded. */
+function commandPath(skills: Skills, command: string, home: string) {
+  const expanded = command.replace(/(^|[\s'"=:(])~\//g, `$1${home}/`);
+  for (const token of expanded.split(/[\s'"`;|&()<>=]+/)) {
+    const found = token.startsWith("/") ? owner(skills, token.replace(/\/+$/, "")) : undefined;
+    if (found) return found;
+  }
+  return undefined;
+}
+/**
+ * Skill use on a tool span: a `read` of a loaded skill's files, or a shell
+ * command naming one (usually a bundled script). Skill and skill-relative file
+ * names are not content, so they are always recorded; the description and
+ * source URI are marked sensitive by the GenAI conventions and follow the
+ * content opt-in.
+ */
+export function skillToolAttributes(
+  skills: Skills,
   toolName: string,
   args: unknown,
-  cwd: string,
+  { cwd, home, content }: { cwd: string; home: string; content: boolean },
 ) {
-  const path = (args as { path?: unknown } | null)?.path;
-  const name =
-    toolName === "read" && typeof path === "string" ? skills.get(resolve(cwd, path)) : undefined;
-  return name ? { "gen_ai.skill.name": name } : {};
+  const { path, command } = (args ?? {}) as { path?: unknown; command?: unknown };
+  const found =
+    toolName === "read" && typeof path === "string"
+      ? owner(skills, resolve(cwd, path))
+      : toolName === "bash" && typeof command === "string"
+        ? commandPath(skills, command, home)
+        : undefined;
+  if (!found) return {};
+  const { skill, resource } = found;
+  return {
+    "gen_ai.skill.name": skill.name,
+    ...(resource ? { "gen_ai.skill.resource.name": resource } : {}),
+    ...(content && skill.description ? { "gen_ai.skill.description": skill.description } : {}),
+    ...(content && skill.folder
+      ? { "gen_ai.skill.source.uri": pathToFileURL(skill.folder).href }
+      : {}),
+  };
 }
 export function toolCompletionAttributes(outcome: Outcome, durationMs?: number) {
   return {

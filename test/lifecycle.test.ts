@@ -69,7 +69,8 @@ test("Pi loader lifecycle: retries, parallel/nested/failing tools, cancellation 
       await emit("tool_execution_start", {
         toolCallId: id,
         toolName: "bash",
-        args: { command: id },
+        // `b` runs a script bundled with the loaded skill.
+        args: { command: id === "b" ? "/skills/tldraw/scripts/run b" : id },
       });
     await emit("tool_execution_start", {
       toolCallId: "a/1",
@@ -180,10 +181,15 @@ test("Pi loader lifecycle: retries, parallel/nested/failing tools, cancellation 
     assert.equal(attr(interactions[1], "pi.outcome").stringValue, "cancelled");
     assert.equal(attr(interactions[0], "gen_ai.skill.name"), undefined);
     assert.equal(attr(interactions[1], "gen_ai.skill.name").stringValue, "gridlines");
-    const skillRead = spans.find((s: any) => attr(s, "gen_ai.skill.name")?.stringValue === "draw");
+    const skillRead = spans.find((s: any) => attr(s, "gen_ai.tool.call.id")?.stringValue === "a/1");
+    assert.equal(attr(skillRead, "gen_ai.skill.name").stringValue, "draw");
     assert.equal(attr(skillRead, "gen_ai.tool.name").stringValue, "read");
     assert.equal(attr(skillRead, "gen_ai.operation.name").stringValue, "execute_tool");
     assert.equal(attr(skillRead, "gen_ai.tool.call.id").stringValue, "a/1");
+    assert.equal(attr(skillRead, "gen_ai.skill.resource.name"), undefined);
+    const script = spans.find((s: any) => attr(s, "gen_ai.tool.call.id")?.stringValue === "b");
+    assert.equal(attr(script, "gen_ai.skill.name").stringValue, "draw");
+    assert.equal(attr(script, "gen_ai.skill.resource.name").stringValue, "scripts/run");
     assert.equal(spans.filter((s: any) => s.name === "pi.tool").length, 5);
     const compacted = spans.find((s: any) => s.name === "pi.compaction");
     assert.equal(compacted.parentSpanId, interactions[0].spanId);

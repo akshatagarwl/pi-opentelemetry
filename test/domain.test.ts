@@ -12,8 +12,8 @@ import {
   modelOutcome,
   requestAttributes,
   responseAttributes,
-  skillReadAttributes,
-  skillsByPath,
+  loadedSkills,
+  skillToolAttributes,
   toolAttributes,
   toolCompletionAttributes,
   toolResultAttributes,
@@ -68,15 +68,55 @@ describe("pure event decisions (no providers or I/O)", () => {
       "gen_ai.tool.name": "read",
     });
     expect(toolAttributes("read", "toolu_1")["gen_ai.tool.call.id"]).toBe("toolu_1");
-    const skills = skillsByPath([{ name: "draw", filePath: "/s/tldraw/SKILL.md" }]);
-    const read = (tool: string, args: unknown) => skillReadAttributes(skills, tool, args, "/s");
+    const skills = loadedSkills([
+      { name: "draw", filePath: "/s/tldraw/SKILL.md", baseDir: "/s/tldraw", description: "d" },
+      { name: "nested", filePath: "/s/tldraw/inner/SKILL.md", baseDir: "/s/tldraw/inner" },
+      // A single-file skill's folder is the shared skills directory; it owns no other file.
+      { name: "solo", filePath: "/s/solo.md", baseDir: "/s" },
+    ]);
+    const opts = { cwd: "/s", home: "/h", content: false };
+    const read = (tool: string, args: unknown) => skillToolAttributes(skills, tool, args, opts);
     expect(read("read", { path: "/s/tldraw/SKILL.md" })).toEqual({ "gen_ai.skill.name": "draw" });
     expect(read("read", { path: "tldraw/SKILL.md" })).toEqual({ "gen_ai.skill.name": "draw" });
+    expect(read("read", { path: "/s/solo.md" })).toEqual({ "gen_ai.skill.name": "solo" });
     // A SKILL.md Pi did not load, e.g. one being edited in a repo, is not a skill use.
     expect(read("read", { path: "/repo/tldraw/SKILL.md" })).toEqual({});
-    expect(read("read", { path: "/s/tldraw/README.md" })).toEqual({});
+    expect(read("read", { path: "/s/other.md" })).toEqual({});
+    expect(read("read", { path: "/s/tldraw/references/perf.md" })).toEqual({
+      "gen_ai.skill.name": "draw",
+      "gen_ai.skill.resource.name": "references/perf.md",
+    });
+    expect(read("read", { path: "/s/tldraw/inner/a.md" })).toEqual({
+      "gen_ai.skill.name": "nested",
+      "gen_ai.skill.resource.name": "a.md",
+    });
+    expect(read("read", { path: "/s/tldrawx/a.md" })).toEqual({});
+    // Shell commands that name a skill's bundled file, with or without `~/`.
+    expect(read("bash", { command: "cd /x && /s/tldraw/scripts/run --a 1" })).toEqual({
+      "gen_ai.skill.name": "draw",
+      "gen_ai.skill.resource.name": "scripts/run",
+    });
+    const home = loadedSkills([{ name: "j", filePath: "/h/sk/j/SKILL.md", baseDir: "/h/sk/j" }]);
+    expect(
+      skillToolAttributes(home, "bash", { command: 'X=1 python3 "~/sk/j/s.py" GET' }, opts),
+    ).toEqual({ "gen_ai.skill.name": "j", "gen_ai.skill.resource.name": "s.py" });
+    expect(read("bash", { command: "ls /repo/tldraw" })).toEqual({});
     expect(read("bash", { path: "/s/tldraw/SKILL.md" })).toEqual({});
+    expect(read("edit", { path: "/s/tldraw/SKILL.md" })).toEqual({});
     expect(read("read", null)).toEqual({});
+    // Description and source URI are sensitive: only with content on.
+    expect(
+      skillToolAttributes(
+        skills,
+        "read",
+        { path: "/s/tldraw/SKILL.md" },
+        { ...opts, content: true },
+      ),
+    ).toEqual({
+      "gen_ai.skill.name": "draw",
+      "gen_ai.skill.description": "d",
+      "gen_ai.skill.source.uri": "file:///s/tldraw",
+    });
     expect(toolCompletionAttributes("cancelled")["error.type"]).toBeUndefined();
     expect(toolCompletionAttributes("error", 0)).toEqual({
       "pi.tool.executed": true,

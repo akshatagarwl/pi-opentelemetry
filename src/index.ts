@@ -12,8 +12,8 @@ import {
   exportHealthMessage,
   requestAttributes,
   responseAttributes,
-  skillReadAttributes,
-  skillsByPath,
+  loadedSkills,
+  skillToolAttributes,
   toolAttributes,
   toolCompletionAttributes,
   toolResultAttributes,
@@ -23,6 +23,7 @@ import {
 } from "./domain.ts";
 import { parseSkillBlock, VERSION, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { SpanLifetime as Span } from "./lifetime.ts";
+import { homedir } from "node:os";
 import { config } from "./config.ts";
 import { Telemetry } from "./telemetry.ts";
 import { startTelemetry } from "./runtime.ts";
@@ -38,7 +39,7 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
   let model: Span | undefined;
   let lastModel: Span | undefined;
   let compaction: Span | undefined;
-  let skills = skillsByPath();
+  let skills = loadedSkills();
   // Prompt-cache bookkeeping: the request in flight and the last one that succeeded.
   let pending: { fingerprint?: RequestFingerprint; at: number } | undefined;
   let cached: { fingerprint?: RequestFingerprint; endedAt: number } | undefined;
@@ -111,7 +112,7 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
   });
   pi.on("before_agent_start", (event, ctx) => {
     if (ctx.sessionManager.getSessionId() !== session) return;
-    skills = skillsByPath(event.systemPromptOptions?.skills);
+    skills = loadedSkills(event.systemPromptOptions?.skills);
     if (!interaction && telemetry) {
       // A subagent's prompt carries the task its parent's spawn/tell sent; join that trace.
       const handoff = event.messageType === "user" ? claim(event.prompt, session) : undefined;
@@ -190,7 +191,11 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
     const parent = event.parentToolCallId ? tools.get(event.parentToolCallId) : lastModel;
     const span = telemetry.span("pi.tool", session, parent ?? ensureInteraction(), {
       ...toolAttributes(event.toolName, event.toolCallId),
-      ...skillReadAttributes(skills, event.toolName, event.args, ctx.cwd),
+      ...skillToolAttributes(skills, event.toolName, event.args, {
+        cwd: ctx.cwd,
+        home: homedir(),
+        content: telemetry.cfg.content,
+      }),
     });
     tools.set(event.toolCallId, span);
     span.setAttributes(toolSizeAttributes("input", event.args));
