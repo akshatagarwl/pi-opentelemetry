@@ -21,7 +21,10 @@ test("the file lives in Pi's agent directory, including PI_CODING_AGENT_DIR", as
   const { join } = await import("node:path");
   const dir = mkdtempSync(join(tmpdir(), "pi-opentelemetry-agent-"));
   try {
-    writeFileSync(join(dir, "pi-opentelemetry.json"), JSON.stringify({ serviceName: "from-agent-dir" }));
+    writeFileSync(
+      join(dir, "pi-opentelemetry.json"),
+      JSON.stringify({ serviceName: "from-agent-dir" }),
+    );
     vi.stubEnv("PI_CODING_AGENT_DIR", dir);
     assert.equal(config({}).serviceName, "from-agent-dir");
   } finally {

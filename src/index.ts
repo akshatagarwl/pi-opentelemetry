@@ -189,7 +189,7 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
     if (!telemetry || tools.has(event.toolCallId)) return;
     const parent = event.parentToolCallId ? tools.get(event.parentToolCallId) : lastModel;
     const span = telemetry.span("pi.tool", session, parent ?? ensureInteraction(), {
-      ...toolAttributes(event.toolName),
+      ...toolAttributes(event.toolName, event.toolCallId),
       ...skillReadAttributes(skills, event.toolName, event.args, ctx.cwd),
     });
     tools.set(event.toolCallId, span);
@@ -209,7 +209,7 @@ export default function extension(pi: ExtensionAPI, start = startTelemetry) {
         "pi.tool",
         session,
         parent ?? ensureInteraction(),
-        toolAttributes(event.toolName),
+        toolAttributes(event.toolName, event.toolCallId),
       );
     const output = toolOutputContent(event.result);
     telemetry.content(span, session, "tool.output", output);

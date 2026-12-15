@@ -31,8 +31,13 @@ export function modelError(stopReason: string, errorMessage?: string) {
     ? { name: "model_error", message: errorMessage }
     : undefined;
 }
-export function toolAttributes(name: string) {
-  return { "gen_ai.tool.name": name };
+/** GenAI `execute_tool` attributes; Pi's tool call ids come from the provider. */
+export function toolAttributes(name: string, callId?: string) {
+  return {
+    "gen_ai.operation.name": "execute_tool",
+    "gen_ai.tool.name": name,
+    ...(callId ? { "gen_ai.tool.call.id": callId } : {}),
+  };
 }
 /** Pi's loaded skills by the file the model reads to load one. */
 export function skillsByPath(skills: readonly { name: string; filePath: string }[] = []) {
