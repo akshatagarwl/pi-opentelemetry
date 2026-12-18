@@ -107,6 +107,10 @@ export class Telemetry {
   /** Failed exports since the last successful one, across all signals. */
   exportFailures = 0;
   onExportHealth?: (health: ExportHealth) => void;
+  /** When an export last succeeded, in ms since the epoch. */
+  lastExportOk?: number;
+  /** The newest failed export; `reason` never includes the endpoint. */
+  lastExportFailure?: { at: number; signal: string; reason: string };
   readonly adapter: OTelTelemetryAdapter;
   private held = new Set<SpanLifetime>();
   private tokenCounters = new Map<
@@ -230,14 +234,16 @@ export class Telemetry {
   }
   private exportFailed(signal: string, error: unknown) {
     this.failures++;
+    const reason = exportReason(error);
+    this.lastExportFailure = { at: Date.now(), signal, reason };
     // Warn once per failing streak, not on every dropped batch.
     if (++this.exportFailures !== EXPORT_WARN_AFTER) return;
-    const reason = exportReason(error);
     this.report({ state: "failing", failures: this.exportFailures, signal, reason });
   }
   private exportSucceeded() {
     const failures = this.exportFailures;
     this.exportFailures = 0;
+    this.lastExportOk = Date.now();
     if (failures >= EXPORT_WARN_AFTER) this.report({ state: "recovered", failures });
   }
   private report(health: ExportHealth) {
